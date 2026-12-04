@@ -20,8 +20,12 @@ function required(name) {
   return value;
 }
 
+function hasDatabase() {
+  return Boolean(env('DATABASE_URL'));
+}
+
 function hasSupabase() {
-  return Boolean(env('SUPABASE_URL') && env('SUPABASE_SERVICE_ROLE_KEY'));
+  return hasDatabase() || Boolean(env('SUPABASE_URL') && env('SUPABASE_SERVICE_ROLE_KEY'));
 }
 
 function hasOIDC() {
@@ -36,4 +40,4 @@ function hasStateSecret() {
   return Boolean(env('PINS21_HOSTED_STATE_SECRET'));
 }
 
-module.exports = { env, issuer, publicBaseUrl, required, hasSupabase, hasOIDC, hasSigningKey, hasStateSecret };
+module.exports = { env, issuer, publicBaseUrl, required, hasDatabase, hasSupabase, hasOIDC, hasSigningKey, hasStateSecret };
