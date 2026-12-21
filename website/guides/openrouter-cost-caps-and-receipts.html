@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hard Spend Caps and Execution Receipts for OpenRouter | 21pins</title>
+  <meta name="description" content="Stop guessing what your OpenRouter agents cost. Pin a hard budget, scope tokens per app, and keep signed local receipts for every request.">
+  <link rel="canonical" href="https://21pins.com/guides/openrouter-cost-caps-and-receipts">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="21pins">
+  <meta property="og:url" content="https://21pins.com/guides/openrouter-cost-caps-and-receipts">
+  <meta property="og:title" content="Hard Spend Caps and Execution Receipts for OpenRouter">
+  <meta property="og:description" content="Cap OpenRouter spend per app; prove it with signed local receipts.">
+  <meta property="og:image" content="https://21pins.com/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Hard Spend Caps and Execution Receipts for OpenRouter">
+  <meta name="twitter:description" content="Cap OpenRouter spend per app; prove it with signed local receipts.">
+  <meta name="twitter:image" content="https://21pins.com/twitter-image.png">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Outfit:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Hard Spend Caps and Execution Receipts for OpenRouter", "description": "Stop guessing what your OpenRouter agents cost. Pin a hard budget, scope tokens per app, and keep signed local receipts for every request.", "url": "https://21pins.com/guides/openrouter-cost-caps-and-receipts", "publisher": {"@type": "Organization", "name": "21pins", "url": "https://21pins.com"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does 21pins replace OpenRouter?", "acceptedAnswer": {"@type": "Answer", "text": "No. OpenRouter stays your provider. 21pins is a localhost gateway at 127.0.0.1:8787 that routes OpenAI-compatible requests to it, and to OpenAI, Anthropic, Gemini, Ollama and others, while enforcing your pins and recording usage."}}, {"@type": "Question", "name": "Where does the OpenRouter API key live?", "acceptedAnswer": {"@type": "Answer", "text": "In ~/.config/21pins/state.json on your machine, mode 0600. Apps get scoped bearer tokens from 21pins and never see the provider key."}}, {"@type": "Question", "name": "Can I route my Claude Code or Codex CLI subscription through it?", "acceptedAnswer": {"@type": "Answer", "text": "No. 21pins does not convert consumer subscriptions into API credentials. You need a real API key for whichever provider you route to."}}]}</script>
+  <script defer src="https://owlee.flowstate.market/data.js" data-site="pub_W08UMyJA8xu02M3K5mJo" data-exclude-search="true" data-exclude-hash="true"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: oklch(97.5% 0.012 72);
+      --bg-subtle: oklch(94% 0.018 72);
+      --ink: oklch(18% 0.02 65);
+      --ink-muted: oklch(42% 0.02 65);
+      --accent: oklch(46% 0.14 38);
+      --border: oklch(86% 0.018 72);
+      --card: oklch(99% 0.008 72);
+      --code-bg: oklch(17% 0.015 65);
+      --code-ink: oklch(93% 0.012 72);
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+      line-height: 1.65;
+      overflow-x: clip;
+    }
+    a { color: inherit; }
+    nav {
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .nav-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: -0.03em;
+      text-decoration: none;
+    }
+    .logo-num { color: var(--accent); }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+    }
+    .nav-links a { text-decoration: none; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-cta {
+      background: var(--ink);
+      color: var(--bg) !important;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-weight: 500;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 48px 20px 80px; }
+    .article-wrap { max-width: 800px; margin: 0 auto; padding: 44px 20px 80px; }
+    .eyebrow {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(2rem, 5vw, 3.25rem);
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      margin-bottom: 18px;
+    }
+    h2 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      line-height: 1.18;
+      margin-bottom: 14px;
+    }
+    .lede { font-size: 1.08rem; color: var(--ink-muted); max-width: 64ch; margin-bottom: 24px; }
+    .grid {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      margin-top: 32px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .card h3 {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.2rem;
+      line-height: 1.22;
+      margin-bottom: 8px;
+    }
+    .card h3 a { text-decoration: none; }
+    .card h3 a:hover { color: var(--accent); }
+    .card p { font-size: 0.94rem; color: var(--ink-muted); }
+    .read-link { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 0.9rem; }
+    .takeaways {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin: 28px 0 36px;
+    }
+    .takeaways ul { padding-left: 20px; display: grid; gap: 8px; font-size: 0.96rem; }
+    .section-block { border-top: 1px solid var(--border); padding: 28px 0; }
+    .section-block p { margin-bottom: 14px; color: var(--ink); }
+    .checklist {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px 16px 34px;
+      display: grid;
+      gap: 8px;
+      font-size: 0.95rem;
+      margin-top: 12px;
+    }
+    .code-box {
+      background: var(--code-bg);
+      color: var(--code-ink);
+      border-radius: 12px;
+      padding: 20px;
+      margin: 28px 0;
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      color: oklch(78% 0.02 72);
+    }
+    .copy-btn {
+      background: oklch(28% 0.02 65);
+      color: var(--code-ink);
+      border: 1px solid oklch(40% 0.02 65);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    pre {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.84rem;
+      line-height: 1.6;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    details { border-top: 1px solid var(--border); padding: 16px 0; }
+    details:last-of-type { border-bottom: 1px solid var(--border); }
+    summary { cursor: pointer; font-weight: 600; }
+    details p { margin-top: 10px; color: var(--ink-muted); font-size: 0.95rem; }
+    .cta-box {
+      background: var(--ink);
+      color: var(--bg);
+      border-radius: 16px;
+      padding: 32px;
+      margin-top: 40px;
+    }
+    .cta-box p { color: oklch(84% 0.015 72); margin-bottom: 20px; max-width: 58ch; }
+    .btn-light {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 600;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 0.94rem;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 20px 44px;
+      color: var(--ink-muted);
+      font-size: 0.88rem;
+    }
+    .footer-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }
+    .footer-links a { text-decoration: none; }
+    </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-inner">
+      <a href="/" class="logo"><span class="logo-num">21</span>pins</a>
+      <div class="nav-links">
+        <a href="/guides">All Guides</a>
+        <a href="/#pins">7 pins</a>
+        <a href="/#quickstart" class="nav-cta">Install CLI →</a>
+      </div>
+    </div>
+  </nav>
+  <article class="article-wrap">
+    <div class="eyebrow"><a href="/guides" style="text-decoration:none;color:var(--accent);">← Guides</a> · Cost Control · 5 min read</div>
+    <h1>Hard Spend Caps and Execution Receipts for OpenRouter</h1>
+    <p class="lede">OpenRouter makes it easy to add a model and hard to answer what an agent just spent. 21pins runs a local gateway on 127.0.0.1:8787 that holds your provider keys once, issues scoped per-app tokens, enforces a Budget pin, and keeps a loopback usage ledger plus signed local execution receipts.</p>
+
+    <aside class="takeaways">
+      <div class="eyebrow">Key takeaways</div>
+      <ul><li>Store the OpenRouter key once in ~/.config/21pins/state.json (mode 0600) and give each app a scoped bearer token instead of the real key.</li><li>Set the Budget pin and Approval threshold before you raise retries or concurrency, because that is where spend multiplies.</li><li>Reconcile per-app spend with GET /v1/usage and GET /ui, and archive signed local execution receipts as the audit trail.</li><li>21pins routes to OpenRouter alongside OpenAI, Anthropic, Gemini, Ollama and others, so one gateway covers a mixed stack.</li></ul>
+    </aside>
+
+    <section class="section-block">
+                  <div class="eyebrow">01</div>
+                  <h2>Where OpenRouter spend leaks in an agent loop</h2>
+                  <p>The expensive request is rarely the first one. It is the retry that resends a long context, the tool loop that calls the model six times to answer once, and the parallel worker you spawned to see whether it helped. Each one multiplies spend, and without per-app attribution all of it lands on a single key and a single invoice.</p><p>The second leak is key sprawl. Every repo gets a .env, every developer copies the same OpenRouter key, and a leaked key from a side project carries the same blast radius as production. You cannot cap what you cannot attribute.</p><p>Fix attribution first: one token per app, per agent, per CI job. Then a Budget pin has a concrete owner to attach to, and a spike in the ledger points at an app instead of a mystery.</p>
+                  <ul class="checklist"><li>Give every agent, tool, and CI job its own token so a spend spike maps to an owner.</li><li>Set max_tokens and a retry ceiling in the client; the Budget pin is a backstop, not a substitute for bounded loops.</li><li>Keep dev, staging, and prod on separate tokens so a test run cannot drain the production budget.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">02</div>
+                  <h2>Set the Budget pin before you raise concurrency</h2>
+                  <p>21pins enforces seven control pins on the way through the gateway: Identity, Delegation, Scope, Data boundaries, Budget, Vendor, and Approval threshold. For OpenRouter workloads the two that carry the most weight are Budget and Approval threshold. Budget is the ceiling. Approval threshold is where a request stops being routine and needs a human decision.</p><p>Set the ceiling per app, not per company. A coding agent that runs all day and a summarizer on a cron have different risk profiles, and one global cap means a runaway loop starves everything else. Size the Budget pin to what the app is worth per day, watch the ledger for a week, then adjust.</p><p>Use Scope and Vendor alongside it. Scope bounds what a token can reach, so a compromised app token cannot become a general-purpose model proxy. Vendor narrows which upstream providers a token may route to, which matters when a workload is approved for OpenRouter only.</p>
+                  <ul class="checklist"><li>Set the Budget pin per app, sized to that app&#x27;s daily value rather than one company-wide number.</li><li>Set an Approval threshold so above-routine requests stop for a decision instead of draining the budget quietly.</li><li>Pair every Budget pin with a Scope pin: a token that can reach everything can burn everything.</li><li>Re-check the cap after any change to retries, concurrency, or context size.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">03</div>
+                  <h2>One key store, many scoped tokens</h2>
+                  <p>Store the OpenRouter key once. 21pins keeps provider credentials in ~/.config/21pins/state.json with mode 0600 on your own machine, so the raw key has no reason to appear in a repo, a container image, or a teammate&#x27;s .env. Apps authenticate to the local gateway with scoped bearer tokens instead.</p><p>Rotation stops being a fire drill. Revoke one app&#x27;s token and only that app breaks. When someone leaves or a laptop goes missing, you reissue gateway tokens instead of rotating a provider key that half your services depend on.</p><p>One caveat, stated plainly: 21pins does not turn consumer subscriptions like Claude Code or Codex CLI into API credentials. If you route to OpenRouter, you need an actual OpenRouter API key. The gateway consolidates and scopes real keys; it does not manufacture them. The Identity and Delegation pins answer the two questions that follow: which app made the request, and which workload it was acting for. Fill them in at token creation, not during an incident.</p>
+                  <ul class="checklist"><li>Keep the OpenRouter key in ~/.config/21pins/state.json only; grep your repos for it once and delete every hit.</li><li>Issue one bearer token per app and record the owner next to it.</li><li>Set Identity and Delegation on each token so a ledger line maps to a person and a workload.</li><li>Revoke one app&#x27;s token instead of rotating the shared provider key.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">04</div>
+                  <h2>Reconcile with the ledger and keep the receipts</h2>
+                  <p>The gateway exposes a loopback usage ledger at GET /v1/usage and a browser view at GET /ui on 127.0.0.1:8787. Because it stays on loopback, you can read spend mid-incident without putting it on a network. Reconcile weekly: compare per-app ledger totals against Budget pins and catch the app that drifted before it hits the ceiling.</p><p>Alongside the ledger, 21pins produces signed local execution receipts. A receipt is what you attach to a change record or postmortem when the question is not how much, but what exactly ran. Plain logs answer neither question well: they are editable and easy to lose.</p><p>The Data boundaries pin belongs in the same conversation. Decide what may leave the machine for each workload, record that decision on the token, and let the receipt be the evidence it was followed. That is a shorter audit than reconstructing prompts from application logs after the fact.</p>
+                  <ul class="checklist"><li>Check GET /v1/usage weekly and reconcile it against each app&#x27;s Budget pin.</li><li>Open GET /ui when you need the per-app view rather than raw totals.</li><li>Archive signed execution receipts with the change record or incident ticket they belong to.</li><li>Set Data boundaries per workload before routing anything sensitive to a hosted provider.</li></ul>
+                </section>
+    <section class="code-box">
+              <div class="code-head">
+                <span>Copy-ready CLI / policy snippet</span>
+                <button class="copy-btn" type="button" onclick="copySnippet(this)">copy</button>
+              </div>
+              <pre id="snippet"># Apps point at the local gateway, never at OpenRouter directly.
+export OPENAI_BASE_URL=http://127.0.0.1:8787/v1
+export OPENAI_API_KEY=&lt;scoped-app-token&gt;   # not the raw OpenRouter key
+
+# Smoke test one OpenAI-compatible request through the gateway.
+curl -s http://127.0.0.1:8787/v1/chat/completions \
+  -H &quot;Authorization: Bearer $OPENAI_API_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;model&quot;:&quot;&lt;model&gt;&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;ping&quot;}]}&#x27;
+
+# Before raising retries or concurrency, read the ledger.
+curl -s http://127.0.0.1:8787/v1/usage
+# per-app view: http://127.0.0.1:8787/ui</pre>
+            </section>
+
+    <section class="section-block">
+      <div class="eyebrow">Frequently asked questions</div>
+      <details><summary>Does 21pins replace OpenRouter?</summary><p>No. OpenRouter stays your provider. 21pins is a localhost gateway at 127.0.0.1:8787 that routes OpenAI-compatible requests to it, and to OpenAI, Anthropic, Gemini, Ollama and others, while enforcing your pins and recording usage.</p></details><details><summary>Where does the OpenRouter API key live?</summary><p>In ~/.config/21pins/state.json on your machine, mode 0600. Apps get scoped bearer tokens from 21pins and never see the provider key.</p></details><details><summary>Can I route my Claude Code or Codex CLI subscription through it?</summary><p>No. 21pins does not convert consumer subscriptions into API credentials. You need a real API key for whichever provider you route to.</p></details>
+    </section>
+
+    <section class="cta-box">
+      <div class="eyebrow" style="color:oklch(75% 0.12 50);">Local-first control</div>
+      <h2>Put a Budget pin on the next agent you ship</h2>
+      <p>Store your OpenRouter key once, issue a scoped token per app, set the Budget pin, then read GET /v1/usage before you raise concurrency.</p>
+      <a class="btn-light" href="/#quickstart">Install 21pins CLI →</a>
+    </section>
+
+    <section style="margin-top:48px;">
+      <div class="eyebrow">More 21pins guides</div>
+      <div class="grid"><article class="card">
+              <div>
+                <div class="eyebrow">Local LLM Gateway</div>
+                <h3><a href="/guides/openai-anthropic-local-gateway">Route OpenAI and Anthropic Keys Through One Local Gateway</a></h3>
+              </div>
+              <a class="read-link" href="/guides/openai-anthropic-local-gateway">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Agent Guardrails</div>
+                <h3><a href="/guides/seven-pin-ai-agent-policy">7-Pin Guardrails for Coding Agents: A Practical Policy Guide</a></h3>
+              </div>
+              <a class="read-link" href="/guides/seven-pin-ai-agent-policy">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Secrets Management</div>
+                <h3><a href="/guides/stop-leaking-llm-keys-in-dotenv">Stop Leaking LLM Keys in .env: Scoped Local Tokens</a></h3>
+              </div>
+              <a class="read-link" href="/guides/stop-leaking-llm-keys-in-dotenv">Read guide →</a>
+            </article></div>
+    </section>
+  </article>
+  <footer>
+    <div class="footer-inner">
+      <div><strong>21pins</strong> · Local-first key custody &amp; routing for AI builders</div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/guides">Guides</a>
+        <a href="https://github.com/automatethething/21pins">Repository</a>
+      </div>
+    </div>
+  </footer>
+  <script>
+    function copySnippet(btn) {
+      var el = document.getElementById('snippet');
+      if (!el) return;
+      navigator.clipboard.writeText(el.textContent || '').then(function() {
+        btn.textContent = 'copied!';
+        setTimeout(function() { btn.textContent = 'copy'; }, 1800);
+      });
+    }
+  </script>
+</body>
+</html>

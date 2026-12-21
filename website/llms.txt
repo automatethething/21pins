@@ -1,0 +1,32 @@
+# 21pins
+
+> Local-first Go CLI and localhost LLM gateway for AI builders. Store LLM provider API keys once locally, issue scoped per-app bearer tokens, and route OpenAI-compatible or provider passthrough requests through `127.0.0.1:8787`.
+
+Canonical URL: https://21pins.com
+
+## What 21pins does
+
+- Runs a localhost LLM gateway at `127.0.0.1:8787` for OpenAI-compatible `POST /v1/chat/completions` and provider passthrough requests.
+- Stores LLM provider API keys once locally in `~/.config/21pins/state.json` with mode `0600`, instead of scattering `.env` files.
+- Issues scoped per-app bearer tokens and routes to OpenAI, Anthropic, OpenRouter, DeepSeek, Venice, Hetzner, Maple/TryMaple, Gemini, and Ollama.
+- Enforces seven control pins: Identity, Delegation, Scope, Data boundaries, Budget, Vendor, and Approval threshold.
+- Provides a loopback usage ledger (`GET /v1/usage`, `GET /ui`) and signed local execution receipts.
+
+## Safety and privacy
+
+21pins is local-first: provider keys stay on your machine, and apps get scoped bearer tokens rather than raw provider credentials. It does not turn consumer subscriptions such as Claude Code or Codex CLI into API credentials.
+
+## Key pages
+
+- [Home](https://21pins.com/)
+- [Guides hub](https://21pins.com/guides)
+- [Route OpenAI and Anthropic keys through one local gateway](https://21pins.com/guides/openai-anthropic-local-gateway)
+- [Enforcing 7-pin guardrails on coding agents and automated tools](https://21pins.com/guides/seven-pin-ai-agent-policy)
+- [Hard spend caps and execution receipts for OpenRouter workloads](https://21pins.com/guides/openrouter-cost-caps-and-receipts)
+- [Replacing scattered .env LLM keys with scoped local bearer tokens](https://21pins.com/guides/stop-leaking-llm-keys-in-dotenv)
+- [Hybrid Ollama and cloud LLM routing behind one localhost endpoint](https://21pins.com/guides/ollama-hybrid-local-cloud-routing)
+- [Routing sensitive prompts to privacy-first providers like Hetzner and Venice](https://21pins.com/guides/sovereign-eu-llm-routing-hetzner-venice)
+- [Locking autonomous agents to approved model vendors and spend windows](https://21pins.com/guides/per-agent-budget-and-vendor-locks)
+- [Adding human approval thresholds before high-impact AI tool calls](https://21pins.com/guides/human-in-the-loop-approval-thresholds)
+- [Generating local execution receipts for client billing and compliance reviews](https://21pins.com/guides/auditable-ai-execution-receipts)
+- [Keeping raw LLM provider keys out of MCP servers and terminal scripts](https://21pins.com/guides/zero-secret-mcp-and-cli-workflows)

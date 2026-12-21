@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>21pins Guides: Local LLM Gateway &amp; Agent Guardrails | 21pins</title>
+  <meta name="description" content="Practical guides for running a local-first LLM gateway: scoped keys, 7-pin agent policy, budget caps, vendor locks, approvals, and receipts.">
+  <link rel="canonical" href="https://21pins.com/guides">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="21pins">
+  <meta property="og:url" content="https://21pins.com/guides">
+  <meta property="og:title" content="21pins Guides: Local LLM Gateway &amp; Agent Guardrails">
+  <meta property="og:description" content="Local-first LLM gateway: scoped keys, 7 control pins, receipts.">
+  <meta property="og:image" content="https://21pins.com/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="21pins Guides: Local LLM Gateway &amp; Agent Guardrails">
+  <meta name="twitter:description" content="Local-first LLM gateway: scoped keys, 7 control pins, receipts.">
+  <meta name="twitter:image" content="https://21pins.com/twitter-image.png">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Outfit:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script defer src="https://owlee.flowstate.market/data.js" data-site="pub_W08UMyJA8xu02M3K5mJo" data-exclude-search="true" data-exclude-hash="true"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: oklch(97.5% 0.012 72);
+      --bg-subtle: oklch(94% 0.018 72);
+      --ink: oklch(18% 0.02 65);
+      --ink-muted: oklch(42% 0.02 65);
+      --accent: oklch(46% 0.14 38);
+      --border: oklch(86% 0.018 72);
+      --card: oklch(99% 0.008 72);
+      --code-bg: oklch(17% 0.015 65);
+      --code-ink: oklch(93% 0.012 72);
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+      line-height: 1.65;
+      overflow-x: clip;
+    }
+    a { color: inherit; }
+    nav {
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .nav-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: -0.03em;
+      text-decoration: none;
+    }
+    .logo-num { color: var(--accent); }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+    }
+    .nav-links a { text-decoration: none; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-cta {
+      background: var(--ink);
+      color: var(--bg) !important;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-weight: 500;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 48px 20px 80px; }
+    .article-wrap { max-width: 800px; margin: 0 auto; padding: 44px 20px 80px; }
+    .eyebrow {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(2rem, 5vw, 3.25rem);
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      margin-bottom: 18px;
+    }
+    h2 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      line-height: 1.18;
+      margin-bottom: 14px;
+    }
+    .lede { font-size: 1.08rem; color: var(--ink-muted); max-width: 64ch; margin-bottom: 24px; }
+    .grid {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      margin-top: 32px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .card h3 {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.2rem;
+      line-height: 1.22;
+      margin-bottom: 8px;
+    }
+    .card h3 a { text-decoration: none; }
+    .card h3 a:hover { color: var(--accent); }
+    .card p { font-size: 0.94rem; color: var(--ink-muted); }
+    .read-link { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 0.9rem; }
+    .takeaways {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin: 28px 0 36px;
+    }
+    .takeaways ul { padding-left: 20px; display: grid; gap: 8px; font-size: 0.96rem; }
+    .section-block { border-top: 1px solid var(--border); padding: 28px 0; }
+    .section-block p { margin-bottom: 14px; color: var(--ink); }
+    .checklist {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px 16px 34px;
+      display: grid;
+      gap: 8px;
+      font-size: 0.95rem;
+      margin-top: 12px;
+    }
+    .code-box {
+      background: var(--code-bg);
+      color: var(--code-ink);
+      border-radius: 12px;
+      padding: 20px;
+      margin: 28px 0;
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      color: oklch(78% 0.02 72);
+    }
+    .copy-btn {
+      background: oklch(28% 0.02 65);
+      color: var(--code-ink);
+      border: 1px solid oklch(40% 0.02 65);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    pre {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.84rem;
+      line-height: 1.6;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    details { border-top: 1px solid var(--border); padding: 16px 0; }
+    details:last-of-type { border-bottom: 1px solid var(--border); }
+    summary { cursor: pointer; font-weight: 600; }
+    details p { margin-top: 10px; color: var(--ink-muted); font-size: 0.95rem; }
+    .cta-box {
+      background: var(--ink);
+      color: var(--bg);
+      border-radius: 16px;
+      padding: 32px;
+      margin-top: 40px;
+    }
+    .cta-box p { color: oklch(84% 0.015 72); margin-bottom: 20px; max-width: 58ch; }
+    .btn-light {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 600;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 0.94rem;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 20px 44px;
+      color: var(--ink-muted);
+      font-size: 0.88rem;
+    }
+    .footer-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }
+    .footer-links a { text-decoration: none; }
+    </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-inner">
+      <a href="/" class="logo"><span class="logo-num">21</span>pins</a>
+      <div class="nav-links">
+        <a href="/#how-it-works">How it works</a>
+        <a href="/#pins">7 pins</a>
+        <a href="/guides" style="color:var(--ink);font-weight:600;">Guides</a>
+        <a href="/#quickstart" class="nav-cta">Install CLI →</a>
+      </div>
+    </div>
+  </nav>
+  <main class="wrap">
+    <div class="eyebrow">Local-first AI gateway library</div>
+    <h1>21pins Guides: Local LLM Gateway &amp; Agent Guardrails</h1>
+    <p class="lede">21pins is a local-first Go CLI and localhost LLM gateway for AI builders. These guides show how to keep provider API keys local, enforce the seven control pins, and route OpenAI-compatible or passthrough requests with budgets, vendor locks, approvals, and receipts.</p>
+    <section class="grid" aria-label="21pins guides">
+      <article class="card">
+              <div>
+                <div class="eyebrow">Local LLM Gateway · 5 min read</div>
+                <h3><a href="/guides/openai-anthropic-local-gateway">Route OpenAI and Anthropic Keys Through One Local Gateway</a></h3>
+                <p>Local agent setups usually end up with provider keys spread across shell profiles, .env files, and MCP configs, with no record of which app used which. A loopback gateway on 127.0.0.1:8787 stores the keys once, hands each app a scoped token, and logs every request.</p>
+              </div>
+              <a class="read-link" href="/guides/openai-anthropic-local-gateway">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Agent Guardrails · 6 min read</div>
+                <h3><a href="/guides/seven-pin-ai-agent-policy">7-Pin Guardrails for Coding Agents: A Practical Policy Guide</a></h3>
+                <p>Coding agents and MCP tools often run on a shared provider key, so nobody can say which tool spent the money or read the private repo. The seven pins give each agent its own identity, scope, budget, vendor and approval rules, enforced at one local gateway instead of scattered .env files.</p>
+              </div>
+              <a class="read-link" href="/guides/seven-pin-ai-agent-policy">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Cost Control · 5 min read</div>
+                <h3><a href="/guides/openrouter-cost-caps-and-receipts">Hard Spend Caps and Execution Receipts for OpenRouter</a></h3>
+                <p>OpenRouter makes it easy to add a model and hard to answer what an agent just spent. 21pins runs a local gateway on 127.0.0.1:8787 that holds your provider keys once, issues scoped per-app tokens, enforces a Budget pin, and keeps a loopback usage ledger plus signed local execution receipts.</p>
+              </div>
+              <a class="read-link" href="/guides/openrouter-cost-caps-and-receipts">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Secrets Management · 6 min read</div>
+                <h3><a href="/guides/stop-leaking-llm-keys-in-dotenv">Stop Leaking LLM Keys in .env: Scoped Local Tokens</a></h3>
+                <p>Most repos and agent workspaces still hand out full-privilege LLM provider keys through .env files, so one copied file compromises every app at once. The fix: keep provider keys in one 0600 file, give each app a scoped bearer token, and route traffic through a loopback gateway you can audit and revoke per app.</p>
+              </div>
+              <a class="read-link" href="/guides/stop-leaking-llm-keys-in-dotenv">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Local LLM Gateway · 5 min read</div>
+                <h3><a href="/guides/ollama-hybrid-local-cloud-routing">Hybrid Ollama + Cloud Routing Behind One Localhost Endpoint</a></h3>
+                <p>Local agents and MCP tools usually end up with a pile of .env files and provider keys spread across projects. A localhost gateway at 127.0.0.1:8787 fixes that: keep Ollama for private or cheap calls, route the rest to cloud providers, and control both with per-app tokens, vendor allowlists, and budget caps.</p>
+              </div>
+              <a class="read-link" href="/guides/ollama-hybrid-local-cloud-routing">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Sensitive LLM Routing · 6 min read</div>
+                <h3><a href="/guides/sovereign-eu-llm-routing-hetzner-venice">How to Route Sensitive Prompts to Hetzner and Venice</a></h3>
+                <p>A prompt carrying customer data, source code, or regulated text needs a provider decision you can defend. This guide shows how to use 21pins as a localhost gateway to route those requests to Hetzner or Venice with scoped tokens, data-boundary rules, budgets, and signed local receipts.</p>
+              </div>
+              <a class="read-link" href="/guides/sovereign-eu-llm-routing-hetzner-venice">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Agent Governance · 6 min read</div>
+                <h3><a href="/guides/per-agent-budget-and-vendor-locks">Per-Agent Budget and Vendor Locks for Autonomous Agents</a></h3>
+                <p>An agent on a shared API key can switch to an expensive model or run past a spend limit, and nobody notices until the invoice arrives. The fix is structural: one scoped token per agent, pinned to an approved vendor list, a budget window, and an approval threshold before the run starts.</p>
+              </div>
+              <a class="read-link" href="/guides/per-agent-budget-and-vendor-locks">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Agent Guardrails · 6 min read</div>
+                <h3><a href="/guides/human-in-the-loop-approval-thresholds">Human-in-the-Loop Approval Thresholds for AI Tool Calls</a></h3>
+                <p>An agent with no approval tiers is either too slow or too trusting. The fix is a tiered approval policy: classify tools by blast radius, set hard limits on cost, data leaving the boundary, and target environment, then tune the numbers from a ledger of real decisions.</p>
+              </div>
+              <a class="read-link" href="/guides/human-in-the-loop-approval-thresholds">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Audit &amp; Billing · 6 min read</div>
+                <h3><a href="/guides/auditable-ai-execution-receipts">Auditable AI Execution Receipts for Client Billing</a></h3>
+                <p>Client billing and compliance reviews break down when AI work runs through scattered API keys with no durable record of what ran. 21pins gives local builders a loopback gateway, a usage ledger, and signed execution receipts so each request can be reconciled and reviewed without spreading provider keys across projects.</p>
+              </div>
+              <a class="read-link" href="/guides/auditable-ai-execution-receipts">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">AI Developer Security · 5 min read</div>
+                <h3><a href="/guides/zero-secret-mcp-and-cli-workflows">Keep Raw LLM Keys Out of MCP Servers and CLI Scripts</a></h3>
+                <p>MCP servers and terminal scripts often hold raw provider keys in JSON configs, shell profiles, or process environments. 21pins runs a localhost gateway at 127.0.0.1:8787 so each tool gets a scoped bearer token while the raw key stays in ~/.config/21pins/state.json with mode 0600.</p>
+              </div>
+              <a class="read-link" href="/guides/zero-secret-mcp-and-cli-workflows">Read guide →</a>
+            </article>
+    </section>
+    <section class="cta-box">
+      <div class="eyebrow" style="color:oklch(75% 0.12 50);">Set once. Route everywhere.</div>
+      <h2>Run your local 7-pin gateway in two minutes.</h2>
+      <p>Keep provider keys on your machine, issue scoped per-app bearer tokens, and log every local execution receipt.</p>
+      <a class="btn-light" href="/#quickstart">Install 21pins CLI →</a>
+    </section>
+  </main>
+  <footer>
+    <div class="footer-inner">
+      <div><strong>21pins</strong> · Local-first key custody &amp; routing for AI builders</div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/guides">Guides</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="https://github.com/automatethething/21pins">Repository</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

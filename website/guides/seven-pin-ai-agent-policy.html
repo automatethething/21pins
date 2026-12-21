@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>7-Pin Guardrails for Coding Agents: A Practical Policy Guide | 21pins</title>
+  <meta name="description" content="How to enforce the seven pins - identity, delegation, scope, data boundaries, budget, vendor, approval - on coding agents and MCP tooling.">
+  <link rel="canonical" href="https://21pins.com/guides/seven-pin-ai-agent-policy">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="21pins">
+  <meta property="og:url" content="https://21pins.com/guides/seven-pin-ai-agent-policy">
+  <meta property="og:title" content="7-Pin Guardrails for Coding Agents: A Practical Policy Guide">
+  <meta property="og:description" content="One scoped token, budget, and data boundary per agent.">
+  <meta property="og:image" content="https://21pins.com/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="7-Pin Guardrails for Coding Agents: A Practical Policy Guide">
+  <meta name="twitter:description" content="One scoped token, budget, and data boundary per agent.">
+  <meta name="twitter:image" content="https://21pins.com/twitter-image.png">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Outfit:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "7-Pin Guardrails for Coding Agents: A Practical Policy Guide", "description": "How to enforce the seven pins - identity, delegation, scope, data boundaries, budget, vendor, approval - on coding agents and MCP tooling.", "url": "https://21pins.com/guides/seven-pin-ai-agent-policy", "publisher": {"@type": "Organization", "name": "21pins", "url": "https://21pins.com"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What are the seven pins?", "acceptedAnswer": {"@type": "Answer", "text": "Identity, Delegation, Scope, Data boundaries, Budget, Vendor, and Approval threshold. Together they describe who an agent is, what it may reach, what it may spend, and when a human must step in."}}, {"@type": "Question", "name": "Where do provider API keys live?", "acceptedAnswer": {"@type": "Answer", "text": "Once, in the gateway's local state file at ~/.config/21pins/state.json with mode 0600. Agents and apps hold only scoped bearer tokens, not the provider keys themselves."}}, {"@type": "Question", "name": "Can I route a Claude Code or Codex CLI subscription through the gateway?", "acceptedAnswer": {"@type": "Answer", "text": "No. 21pins does not convert consumer subscriptions into API credentials. You need real provider API keys, which the gateway stores and routes to the vendor you pin."}}]}</script>
+  <script defer src="https://owlee.flowstate.market/data.js" data-site="pub_W08UMyJA8xu02M3K5mJo" data-exclude-search="true" data-exclude-hash="true"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: oklch(97.5% 0.012 72);
+      --bg-subtle: oklch(94% 0.018 72);
+      --ink: oklch(18% 0.02 65);
+      --ink-muted: oklch(42% 0.02 65);
+      --accent: oklch(46% 0.14 38);
+      --border: oklch(86% 0.018 72);
+      --card: oklch(99% 0.008 72);
+      --code-bg: oklch(17% 0.015 65);
+      --code-ink: oklch(93% 0.012 72);
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+      line-height: 1.65;
+      overflow-x: clip;
+    }
+    a { color: inherit; }
+    nav {
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .nav-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: -0.03em;
+      text-decoration: none;
+    }
+    .logo-num { color: var(--accent); }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+    }
+    .nav-links a { text-decoration: none; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-cta {
+      background: var(--ink);
+      color: var(--bg) !important;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-weight: 500;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 48px 20px 80px; }
+    .article-wrap { max-width: 800px; margin: 0 auto; padding: 44px 20px 80px; }
+    .eyebrow {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(2rem, 5vw, 3.25rem);
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      margin-bottom: 18px;
+    }
+    h2 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      line-height: 1.18;
+      margin-bottom: 14px;
+    }
+    .lede { font-size: 1.08rem; color: var(--ink-muted); max-width: 64ch; margin-bottom: 24px; }
+    .grid {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      margin-top: 32px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .card h3 {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.2rem;
+      line-height: 1.22;
+      margin-bottom: 8px;
+    }
+    .card h3 a { text-decoration: none; }
+    .card h3 a:hover { color: var(--accent); }
+    .card p { font-size: 0.94rem; color: var(--ink-muted); }
+    .read-link { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 0.9rem; }
+    .takeaways {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin: 28px 0 36px;
+    }
+    .takeaways ul { padding-left: 20px; display: grid; gap: 8px; font-size: 0.96rem; }
+    .section-block { border-top: 1px solid var(--border); padding: 28px 0; }
+    .section-block p { margin-bottom: 14px; color: var(--ink); }
+    .checklist {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px 16px 34px;
+      display: grid;
+      gap: 8px;
+      font-size: 0.95rem;
+      margin-top: 12px;
+    }
+    .code-box {
+      background: var(--code-bg);
+      color: var(--code-ink);
+      border-radius: 12px;
+      padding: 20px;
+      margin: 28px 0;
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      color: oklch(78% 0.02 72);
+    }
+    .copy-btn {
+      background: oklch(28% 0.02 65);
+      color: var(--code-ink);
+      border: 1px solid oklch(40% 0.02 65);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    pre {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.84rem;
+      line-height: 1.6;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    details { border-top: 1px solid var(--border); padding: 16px 0; }
+    details:last-of-type { border-bottom: 1px solid var(--border); }
+    summary { cursor: pointer; font-weight: 600; }
+    details p { margin-top: 10px; color: var(--ink-muted); font-size: 0.95rem; }
+    .cta-box {
+      background: var(--ink);
+      color: var(--bg);
+      border-radius: 16px;
+      padding: 32px;
+      margin-top: 40px;
+    }
+    .cta-box p { color: oklch(84% 0.015 72); margin-bottom: 20px; max-width: 58ch; }
+    .btn-light {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 600;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 0.94rem;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 20px 44px;
+      color: var(--ink-muted);
+      font-size: 0.88rem;
+    }
+    .footer-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }
+    .footer-links a { text-decoration: none; }
+    </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-inner">
+      <a href="/" class="logo"><span class="logo-num">21</span>pins</a>
+      <div class="nav-links">
+        <a href="/guides">All Guides</a>
+        <a href="/#pins">7 pins</a>
+        <a href="/#quickstart" class="nav-cta">Install CLI →</a>
+      </div>
+    </div>
+  </nav>
+  <article class="article-wrap">
+    <div class="eyebrow"><a href="/guides" style="text-decoration:none;color:var(--accent);">← Guides</a> · Agent Guardrails · 6 min read</div>
+    <h1>7-Pin Guardrails for Coding Agents: A Practical Policy Guide</h1>
+    <p class="lede">Coding agents and MCP tools often run on a shared provider key, so nobody can say which tool spent the money or read the private repo. The seven pins give each agent its own identity, scope, budget, vendor and approval rules, enforced at one local gateway instead of scattered .env files.</p>
+
+    <aside class="takeaways">
+      <div class="eyebrow">Key takeaways</div>
+      <ul><li>One scoped bearer token per agent beats one shared provider key: revoke one agent without breaking the others.</li><li>Pin vendor and data boundaries per project, because code sensitivity changes per project, not per company.</li><li>A per-token budget exposes a runaway retry loop that a monthly org-wide budget hides.</li><li>Signed local execution receipts give you a verifiable audit trail that stays on the machine.</li></ul>
+    </aside>
+
+    <section class="section-block">
+                  <div class="eyebrow">01</div>
+                  <h2>Start with identity and delegation, not a shared API key</h2>
+                  <p>Most agent incidents start the same way: one provider API key copied into a .env file, then into an agent config, then into a CI secret, until nobody can say which tool is spending money or reading a private repo. 21pins reverses that: the Go CLI stores provider keys once in ~/.config/21pins/state.json (mode 0600), and each app or agent gets a scoped bearer token instead.</p><p>That token is the unit of policy. Identity answers &quot;which agent is this&quot;; delegation answers &quot;what may it do, and on whose behalf&quot;. A code-review agent, a docs bot and an MCP filesystem server should hold three different tokens, so revoking one no longer breaks the others. The gateway listens on 127.0.0.1:8787 and accepts OpenAI-compatible POST /v1/chat/completions or provider passthrough requests, so existing SDKs keep working after a base URL and token change.</p>
+                  <ul class="checklist"><li>Issue one bearer token per agent, repo or MCP server; never share a token between a laptop agent and CI.</li><li>Remove provider keys from .env files and agent configs once they live in the gateway&#x27;s local state file.</li><li>Name tokens for revocation: codex-review-bot, mcp-filesystem-dev, docs-writer.</li><li>Rotate on every laptop handoff or CI leak; a scoped token makes rotation a one-line change.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">02</div>
+                  <h2>Pin scope, data boundaries and vendor per project</h2>
+                  <p>Scope limits what a token can reach: models, endpoints and tools. The vendor pin narrows that to specific upstreams: OpenAI, Anthropic, OpenRouter, DeepSeek, Venice, Hetzner, Maple/TryMaple, Gemini or Ollama. Data boundaries decide what may leave the machine. Set all three per project, because code sensitivity changes per project, not per company.</p><p>A workable default: pin Ollama for anything touching secrets, unreleased code or customer data, and allow a hosted vendor only for public docs or synthetic test data. When a client contract names a provider, the vendor pin makes that requirement executable instead of a line in a wiki. Every request passes through one local gateway, so there is one place to change the rule and one ledger to check it against.</p>
+                  <ul class="checklist"><li>Default deny: start with an empty allowlist and add one model per project as the need appears.</li><li>Pin a local vendor (Ollama) for secrets, unreleased code and customer data.</li><li>Split tokens by data class: public docs, internal code, client-confidential.</li><li>When a contract names a vendor, encode it as a vendor pin and review changes like a permission change.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">03</div>
+                  <h2>Budget and approval threshold: make the agent stop before it spends</h2>
+                  <p>A monthly org-wide budget hides a runaway retry loop until the allowance is gone. Pin a budget per token and a shorter review window, then choose a model tier per task: a cheap model for test-fix loops, a stronger one for the final review pass.</p><p>The approval threshold is the human hand-off point. Decide in advance which actions need a person: spending past a number, calling a vendor outside the pin, or writing outside the repo. Then watch it locally. The usage ledger is loopback-only (GET /v1/usage, UI at GET /ui), and signed local execution receipts give you a verifiable audit trail that stays on the machine.</p>
+                  <ul class="checklist"><li>Set the budget per token, not per org; runaway loops are per-agent.</li><li>Write the approval threshold as a rule: spend above X, vendor outside the pin, or writes outside the repo.</li><li>Check GET /v1/usage before and after long agent runs; keep the ledger on loopback.</li><li>Archive signed execution receipts with the pull request or incident ticket they belong to.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">04</div>
+                  <h2>Run the pin set like code: review, tighten, repeat</h2>
+                  <p>Treat pin configuration like any other reviewed file: keep it in the repo next to the agent&#x27;s own config, and require a second pair of eyes when someone widens scope or adds a vendor. Give each new agent the smallest set that lets it finish a week of real work, then tighten using ledger data instead of guesswork.</p><p>One honest constraint: 21pins does not turn consumer subscriptions such as Claude Code or Codex CLI into API credentials. If your plan assumes that, budget for real API spend. The trade-off is that spend is attributable per agent, which is what makes a budget pin enforceable rather than aspirational.</p>
+                  <ul class="checklist"><li>Store pin configs in the repo; review scope or vendor changes like a permission change.</li><li>Tighten after one week of ledger data instead of guessing limits up front.</li><li>Run a quarterly review: revoke unused tokens, drop unused vendors, re-check thresholds.</li><li>Do not plan around subscription arbitrage; consumer plans are not API keys, so budget for API spend.</li></ul>
+                </section>
+    <section class="code-box">
+              <div class="code-head">
+                <span>Copy-ready CLI / policy snippet</span>
+                <button class="copy-btn" type="button" onclick="copySnippet(this)">copy</button>
+              </div>
+              <pre id="snippet"># One gateway, one scoped token per agent
+export GATEWAY=http://127.0.0.1:8787
+export AGENT_TOKEN=&lt;scoped-token&gt;
+
+# OpenAI-compatible request through the pinned vendor/model
+curl -s &quot;$GATEWAY/v1/chat/completions&quot; \
+  -H &quot;Authorization: Bearer $AGENT_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;model&quot;:&quot;&lt;pinned-model&gt;&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Review this diff for security issues:\n&lt;diff&gt;&quot;}]}&#x27;
+
+# Check this token&#x27;s usage before the next run
+curl -s &quot;$GATEWAY/v1/usage&quot; -H &quot;Authorization: Bearer $AGENT_TOKEN&quot;
+
+# Open the loopback ledger UI
+xdg-open http://127.0.0.1:8787/ui  # macOS: open http://127.0.0.1:8787/ui</pre>
+            </section>
+
+    <section class="section-block">
+      <div class="eyebrow">Frequently asked questions</div>
+      <details><summary>What are the seven pins?</summary><p>Identity, Delegation, Scope, Data boundaries, Budget, Vendor, and Approval threshold. Together they describe who an agent is, what it may reach, what it may spend, and when a human must step in.</p></details><details><summary>Where do provider API keys live?</summary><p>Once, in the gateway&#x27;s local state file at ~/.config/21pins/state.json with mode 0600. Agents and apps hold only scoped bearer tokens, not the provider keys themselves.</p></details><details><summary>Can I route a Claude Code or Codex CLI subscription through the gateway?</summary><p>No. 21pins does not convert consumer subscriptions into API credentials. You need real provider API keys, which the gateway stores and routes to the vendor you pin.</p></details>
+    </section>
+
+    <section class="cta-box">
+      <div class="eyebrow" style="color:oklch(75% 0.12 50);">Local-first control</div>
+      <h2>Pin your agents before the next run</h2>
+      <p>Run the 21pins Go CLI on your machine, store each provider key once, and give every coding agent its own scoped token. Then enforce the seven pins at 127.0.0.1:8787 and read the loopback ledger to see what each agent used.</p>
+      <a class="btn-light" href="/#quickstart">Install 21pins CLI →</a>
+    </section>
+
+    <section style="margin-top:48px;">
+      <div class="eyebrow">More 21pins guides</div>
+      <div class="grid"><article class="card">
+              <div>
+                <div class="eyebrow">Local LLM Gateway</div>
+                <h3><a href="/guides/openai-anthropic-local-gateway">Route OpenAI and Anthropic Keys Through One Local Gateway</a></h3>
+              </div>
+              <a class="read-link" href="/guides/openai-anthropic-local-gateway">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Cost Control</div>
+                <h3><a href="/guides/openrouter-cost-caps-and-receipts">Hard Spend Caps and Execution Receipts for OpenRouter</a></h3>
+              </div>
+              <a class="read-link" href="/guides/openrouter-cost-caps-and-receipts">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Secrets Management</div>
+                <h3><a href="/guides/stop-leaking-llm-keys-in-dotenv">Stop Leaking LLM Keys in .env: Scoped Local Tokens</a></h3>
+              </div>
+              <a class="read-link" href="/guides/stop-leaking-llm-keys-in-dotenv">Read guide →</a>
+            </article></div>
+    </section>
+  </article>
+  <footer>
+    <div class="footer-inner">
+      <div><strong>21pins</strong> · Local-first key custody &amp; routing for AI builders</div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/guides">Guides</a>
+        <a href="https://github.com/automatethething/21pins">Repository</a>
+      </div>
+    </div>
+  </footer>
+  <script>
+    function copySnippet(btn) {
+      var el = document.getElementById('snippet');
+      if (!el) return;
+      navigator.clipboard.writeText(el.textContent || '').then(function() {
+        btn.textContent = 'copied!';
+        setTimeout(function() { btn.textContent = 'copy'; }, 1800);
+      });
+    }
+  </script>
+</body>
+</html>

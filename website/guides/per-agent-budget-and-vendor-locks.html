@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Per-Agent Budget and Vendor Locks for Autonomous Agents | 21pins</title>
+  <meta name="description" content="One scoped token per agent, pinned to approved model vendors, a spend window, and an approval threshold. Reconcile every run against a local ledger.">
+  <link rel="canonical" href="https://21pins.com/guides/per-agent-budget-and-vendor-locks">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="21pins">
+  <meta property="og:url" content="https://21pins.com/guides/per-agent-budget-and-vendor-locks">
+  <meta property="og:title" content="Per-Agent Budget and Vendor Locks for Autonomous Agents">
+  <meta property="og:description" content="One token per agent: vendor allowlist, budget window, approval line.">
+  <meta property="og:image" content="https://21pins.com/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Per-Agent Budget and Vendor Locks for Autonomous Agents">
+  <meta name="twitter:description" content="One token per agent: vendor allowlist, budget window, approval line.">
+  <meta name="twitter:image" content="https://21pins.com/twitter-image.png">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Outfit:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Per-Agent Budget and Vendor Locks for Autonomous Agents", "description": "One scoped token per agent, pinned to approved model vendors, a spend window, and an approval threshold. Reconcile every run against a local ledger.", "url": "https://21pins.com/guides/per-agent-budget-and-vendor-locks", "publisher": {"@type": "Organization", "name": "21pins", "url": "https://21pins.com"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Can I use my Claude Code or Codex CLI subscription through the gateway?", "acceptedAnswer": {"@type": "Answer", "text": "No. 21pins routes API-key traffic to providers such as OpenAI, Anthropic, Gemini, OpenRouter, or Ollama; it does not convert consumer subscriptions into API credentials."}}, {"@type": "Question", "name": "Where do provider API keys live, and what does the agent actually see?", "acceptedAnswer": {"@type": "Answer", "text": "Keys are stored once in ~/.config/21pins/state.json with mode 0600 on your machine. The agent receives only a scoped per-app bearer token, so revoking that token cuts it off without touching anyone else."}}, {"@type": "Question", "name": "How do I check what an agent really spent?", "acceptedAnswer": {"@type": "Answer", "text": "Read the loopback ledger at GET /v1/usage, or GET /ui for the readable view, on 127.0.0.1:8787. Keep signed execution receipts for anything a reviewer or auditor needs to see."}}]}</script>
+  <script defer src="https://owlee.flowstate.market/data.js" data-site="pub_W08UMyJA8xu02M3K5mJo" data-exclude-search="true" data-exclude-hash="true"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: oklch(97.5% 0.012 72);
+      --bg-subtle: oklch(94% 0.018 72);
+      --ink: oklch(18% 0.02 65);
+      --ink-muted: oklch(42% 0.02 65);
+      --accent: oklch(46% 0.14 38);
+      --border: oklch(86% 0.018 72);
+      --card: oklch(99% 0.008 72);
+      --code-bg: oklch(17% 0.015 65);
+      --code-ink: oklch(93% 0.012 72);
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+      line-height: 1.65;
+      overflow-x: clip;
+    }
+    a { color: inherit; }
+    nav {
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .nav-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: -0.03em;
+      text-decoration: none;
+    }
+    .logo-num { color: var(--accent); }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+    }
+    .nav-links a { text-decoration: none; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-cta {
+      background: var(--ink);
+      color: var(--bg) !important;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-weight: 500;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 48px 20px 80px; }
+    .article-wrap { max-width: 800px; margin: 0 auto; padding: 44px 20px 80px; }
+    .eyebrow {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(2rem, 5vw, 3.25rem);
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      margin-bottom: 18px;
+    }
+    h2 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      line-height: 1.18;
+      margin-bottom: 14px;
+    }
+    .lede { font-size: 1.08rem; color: var(--ink-muted); max-width: 64ch; margin-bottom: 24px; }
+    .grid {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      margin-top: 32px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .card h3 {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.2rem;
+      line-height: 1.22;
+      margin-bottom: 8px;
+    }
+    .card h3 a { text-decoration: none; }
+    .card h3 a:hover { color: var(--accent); }
+    .card p { font-size: 0.94rem; color: var(--ink-muted); }
+    .read-link { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 0.9rem; }
+    .takeaways {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin: 28px 0 36px;
+    }
+    .takeaways ul { padding-left: 20px; display: grid; gap: 8px; font-size: 0.96rem; }
+    .section-block { border-top: 1px solid var(--border); padding: 28px 0; }
+    .section-block p { margin-bottom: 14px; color: var(--ink); }
+    .checklist {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px 16px 34px;
+      display: grid;
+      gap: 8px;
+      font-size: 0.95rem;
+      margin-top: 12px;
+    }
+    .code-box {
+      background: var(--code-bg);
+      color: var(--code-ink);
+      border-radius: 12px;
+      padding: 20px;
+      margin: 28px 0;
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      color: oklch(78% 0.02 72);
+    }
+    .copy-btn {
+      background: oklch(28% 0.02 65);
+      color: var(--code-ink);
+      border: 1px solid oklch(40% 0.02 65);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    pre {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.84rem;
+      line-height: 1.6;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    details { border-top: 1px solid var(--border); padding: 16px 0; }
+    details:last-of-type { border-bottom: 1px solid var(--border); }
+    summary { cursor: pointer; font-weight: 600; }
+    details p { margin-top: 10px; color: var(--ink-muted); font-size: 0.95rem; }
+    .cta-box {
+      background: var(--ink);
+      color: var(--bg);
+      border-radius: 16px;
+      padding: 32px;
+      margin-top: 40px;
+    }
+    .cta-box p { color: oklch(84% 0.015 72); margin-bottom: 20px; max-width: 58ch; }
+    .btn-light {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 600;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 0.94rem;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 20px 44px;
+      color: var(--ink-muted);
+      font-size: 0.88rem;
+    }
+    .footer-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }
+    .footer-links a { text-decoration: none; }
+    </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-inner">
+      <a href="/" class="logo"><span class="logo-num">21</span>pins</a>
+      <div class="nav-links">
+        <a href="/guides">All Guides</a>
+        <a href="/#pins">7 pins</a>
+        <a href="/#quickstart" class="nav-cta">Install CLI →</a>
+      </div>
+    </div>
+  </nav>
+  <article class="article-wrap">
+    <div class="eyebrow"><a href="/guides" style="text-decoration:none;color:var(--accent);">← Guides</a> · Agent Governance · 6 min read</div>
+    <h1>Per-Agent Budget and Vendor Locks for Autonomous Agents</h1>
+    <p class="lede">An agent on a shared API key can switch to an expensive model or run past a spend limit, and nobody notices until the invoice arrives. The fix is structural: one scoped token per agent, pinned to an approved vendor list, a budget window, and an approval threshold before the run starts.</p>
+
+    <aside class="takeaways">
+      <div class="eyebrow">Key takeaways</div>
+      <ul><li>Attach budgets and vendor allowlists to a per-app token, not a shared .env key, so one runaway agent cannot spend another agent&#x27;s allowance.</li><li>Set the approval threshold below the hard cap so a person sees the spend while the run is still recoverable, not after it fails.</li><li>Lock each agent to the one or two vendors you approved, and make Ollama an explicit fallback rather than a silent one.</li><li>Reconcile with the loopback ledger (GET /v1/usage, GET /ui) and signed execution receipts instead of the agent&#x27;s own logs.</li></ul>
+    </aside>
+
+    <section class="section-block">
+                  <div class="eyebrow">01</div>
+                  <h2>Give each agent its own identity before you set any limit</h2>
+                  <p>A budget cap on a shared key is a team-wide cap, not an agent cap. If four agents and your shell all use the same provider key, one looping tool call can consume the allowance your nightly job needed. 21pins issues scoped per-app bearer tokens, so the unit you budget and restrict is the workload, not the machine.</p><p>Provider keys are stored once in ~/.config/21pins/state.json with mode 0600. The agent gets a bearer token and a base URL for the localhost gateway at 127.0.0.1:8787. Revoking an agent is then a token revocation, not a key rotation that breaks every other workload.</p><p>Do this before you touch Vendor or Budget. A pin attached to traffic you cannot attribute to one token is decoration.</p>
+                  <ul class="checklist"><li>Issue one bearer token per agent or tool loop, not one per developer machine.</li><li>Keep provider keys in ~/.config/21pins/state.json (0600); never copy them into an agent&#x27;s .env.</li><li>Point the agent at http://127.0.0.1:8787/v1 so every request passes through the gateway.</li><li>Name tokens after the workload (ci-reviewer, repo-indexer, docs-bot) so ledger lines stay readable.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">02</div>
+                  <h2>Set the budget pin as a window with a human approval line</h2>
+                  <p>The useful question is not how much this agent could ever spend, but how much it can spend before someone looks. Pick the window you actually review on: per run for CI agents, per day for interactive coding assistants, per hour for anything that fans out into parallel sub-agents. Set the Budget pin to that number and put the Approval threshold below it.</p><p>The threshold is the part teams skip. A hard cap with no approval line gives you two bad outcomes: the agent fails halfway through a task and leaves broken state, or it retries until the cap is gone. With a threshold, a large request stops for a decision while the run is still recoverable.</p><p>Decide breach behaviour in advance and write it in the agent&#x27;s README. Unattended agents should fail closed and report which pin fired; an interactive assistant can surface the approval request to the developer. Scope belongs in the same review, because a budget without a scope limit only tells you how much was spent on calls the agent should never have made.</p>
+                  <ul class="checklist"><li>Write down the window you actually review spend on, then set Budget to match it.</li><li>Put the Approval threshold at roughly 70% of the hard cap so there is room to intervene.</li><li>Fail closed for unattended agents and log which pin fired instead of retrying quietly.</li><li>Re-check both numbers after the first week; first-guess caps are usually either useless or strangling.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">03</div>
+                  <h2>Vendor locks: allowlist what was approved, not what is convenient</h2>
+                  <p>The Vendor pin answers one question: which upstreams may this token reach? 21pins routes OpenAI-compatible POST /v1/chat/completions requests, or provider passthrough, to OpenAI, Anthropic, OpenRouter, DeepSeek, Venice, Hetzner, Maple/TryMaple, Gemini, and Ollama. That breadth is a gateway feature; as an agent default it is a liability, because the agent picks the model.</p><p>Shapes that work: a code-review agent pinned to one primary provider with Ollama as its only fallback, so an offline run degrades instead of sending source code to an unapproved vendor; a research agent allowed OpenRouter but not the premium provider finance negotiated; a nightly indexer pinned to the cheapest approved model because quality is not the bottleneck there. If your Data boundaries pin says data cannot leave the machine, the vendor lock must agree with it, and Ollama is the only consistent option.</p><p>One planning constraint: 21pins does not turn consumer subscriptions like Claude Code or Codex CLI into API credentials. Build the allowlist from API keys you actually hold, not a subscription you hope to route through.</p>
+                  <ul class="checklist"><li>Pick one primary vendor per agent and name the exact fallback, if any.</li><li>If data cannot leave the machine, pin to Ollama and treat any remote vendor as a violation.</li><li>Do not design a vendor lock around a consumer subscription; those are not API credentials.</li><li>Re-check allowlists when a model is deprecated, or a stale pin becomes a silent blocker.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">04</div>
+                  <h2>Verify with the ledger and signed receipts, not the agent&#x27;s logs</h2>
+                  <p>An agent&#x27;s own log is a claim, not a record. The loopback ledger is the record: GET /v1/usage for numbers, GET /ui for a readable view, both served from 127.0.0.1:8787. Once a week, compare usage against your own estimate per task and look for the agent that hits its cap every day; that is usually a retry loop, not a workload that needs a bigger budget.</p><p>Signed local execution receipts are what you attach to a pull request, an incident ticket, or a customer question. Because the signature is produced locally, you can hand a reviewer proof of a run without handing over provider keys or the whole ledger.</p><p>Both surfaces are served over loopback, so reconciling spend never requires exporting provider keys off the machine.</p>
+                  <ul class="checklist"><li>Query GET /v1/usage after each run and compare it with your own estimate for the task.</li><li>Open GET /ui when an agent hits a cap instead of reading the agent&#x27;s stdout.</li><li>Attach the signed execution receipt to the PR or ticket when an agent&#x27;s change needs review.</li><li>Revoke tokens for retired agents immediately; an unused token is unmonitored spend.</li><li>Audit weekly across all seven pins (Identity, Delegation, Scope, Data boundaries, Budget, Vendor, Approval threshold), not just the budget.</li></ul>
+                </section>
+    <section class="code-box">
+              <div class="code-head">
+                <span>Copy-ready CLI / policy snippet</span>
+                <button class="copy-btn" type="button" onclick="copySnippet(this)">copy</button>
+              </div>
+              <pre id="snippet"># The agent gets a scoped token, never a provider key.
+export OPENAI_BASE_URL=http://127.0.0.1:8787/v1
+export OPENAI_API_KEY=$AGENT_TOKEN      # per-app bearer token issued by 21pins
+# Pins on this token: Vendor = one approved provider (+ Ollama fallback)
+#                     Budget = 1 day window, Approval threshold = 70% of cap
+
+curl -s &quot;$OPENAI_BASE_URL/chat/completions&quot; \
+  -H &quot;Authorization: Bearer $AGENT_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;model&quot;:&quot;&lt;approved-model&gt;&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;...&quot;}]}&#x27;
+
+# If the response is a pin violation, stop: do not retry against another vendor.
+curl -s http://127.0.0.1:8787/v1/usage     # reconcile before raising the cap</pre>
+            </section>
+
+    <section class="section-block">
+      <div class="eyebrow">Frequently asked questions</div>
+      <details><summary>Can I use my Claude Code or Codex CLI subscription through the gateway?</summary><p>No. 21pins routes API-key traffic to providers such as OpenAI, Anthropic, Gemini, OpenRouter, or Ollama; it does not convert consumer subscriptions into API credentials.</p></details><details><summary>Where do provider API keys live, and what does the agent actually see?</summary><p>Keys are stored once in ~/.config/21pins/state.json with mode 0600 on your machine. The agent receives only a scoped per-app bearer token, so revoking that token cuts it off without touching anyone else.</p></details><details><summary>How do I check what an agent really spent?</summary><p>Read the loopback ledger at GET /v1/usage, or GET /ui for the readable view, on 127.0.0.1:8787. Keep signed execution receipts for anything a reviewer or auditor needs to see.</p></details>
+    </section>
+
+    <section class="cta-box">
+      <div class="eyebrow" style="color:oklch(75% 0.12 50);">Local-first control</div>
+      <h2>Pin one agent before its next run</h2>
+      <p>Run the 21pins CLI locally, store your provider keys once, and issue a scoped token with a budget window and vendor allowlist attached. Then check GET /v1/usage to see where the money actually went.</p>
+      <a class="btn-light" href="/#quickstart">Install 21pins CLI →</a>
+    </section>
+
+    <section style="margin-top:48px;">
+      <div class="eyebrow">More 21pins guides</div>
+      <div class="grid"><article class="card">
+              <div>
+                <div class="eyebrow">Local LLM Gateway</div>
+                <h3><a href="/guides/openai-anthropic-local-gateway">Route OpenAI and Anthropic Keys Through One Local Gateway</a></h3>
+              </div>
+              <a class="read-link" href="/guides/openai-anthropic-local-gateway">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Agent Guardrails</div>
+                <h3><a href="/guides/seven-pin-ai-agent-policy">7-Pin Guardrails for Coding Agents: A Practical Policy Guide</a></h3>
+              </div>
+              <a class="read-link" href="/guides/seven-pin-ai-agent-policy">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Cost Control</div>
+                <h3><a href="/guides/openrouter-cost-caps-and-receipts">Hard Spend Caps and Execution Receipts for OpenRouter</a></h3>
+              </div>
+              <a class="read-link" href="/guides/openrouter-cost-caps-and-receipts">Read guide →</a>
+            </article></div>
+    </section>
+  </article>
+  <footer>
+    <div class="footer-inner">
+      <div><strong>21pins</strong> · Local-first key custody &amp; routing for AI builders</div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/guides">Guides</a>
+        <a href="https://github.com/automatethething/21pins">Repository</a>
+      </div>
+    </div>
+  </footer>
+  <script>
+    function copySnippet(btn) {
+      var el = document.getElementById('snippet');
+      if (!el) return;
+      navigator.clipboard.writeText(el.textContent || '').then(function() {
+        btn.textContent = 'copied!';
+        setTimeout(function() { btn.textContent = 'copy'; }, 1800);
+      });
+    }
+  </script>
+</body>
+</html>

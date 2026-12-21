@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Route OpenAI and Anthropic Keys Through One Local Gateway | 21pins</title>
+  <meta name="description" content="Stop scattering provider keys across .env files. Run one localhost gateway that routes OpenAI and Anthropic traffic with scoped tokens and budgets.">
+  <link rel="canonical" href="https://21pins.com/guides/openai-anthropic-local-gateway">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="21pins">
+  <meta property="og:url" content="https://21pins.com/guides/openai-anthropic-local-gateway">
+  <meta property="og:title" content="Route OpenAI and Anthropic Keys Through One Local Gateway">
+  <meta property="og:description" content="One loopback gateway for OpenAI, Anthropic, Gemini, and Ollama.">
+  <meta property="og:image" content="https://21pins.com/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Route OpenAI and Anthropic Keys Through One Local Gateway">
+  <meta name="twitter:description" content="One loopback gateway for OpenAI, Anthropic, Gemini, and Ollama.">
+  <meta name="twitter:image" content="https://21pins.com/twitter-image.png">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Outfit:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Route OpenAI and Anthropic Keys Through One Local Gateway", "description": "Stop scattering provider keys across .env files. Run one localhost gateway that routes OpenAI and Anthropic traffic with scoped tokens and budgets.", "url": "https://21pins.com/guides/openai-anthropic-local-gateway", "publisher": {"@type": "Organization", "name": "21pins", "url": "https://21pins.com"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Can I use my Claude Code or Codex CLI subscription through the gateway?", "acceptedAnswer": {"@type": "Answer", "text": "No. 21pins routes API keys and does not turn consumer subscriptions like Claude Code or Codex CLI into API credentials. Use a real provider API key for the models you call."}}, {"@type": "Question", "name": "Where are my provider keys stored?", "acceptedAnswer": {"@type": "Answer", "text": "In ~/.config/21pins/state.json with file mode 0600 on your machine. Apps never see them; they receive scoped bearer tokens instead."}}, {"@type": "Question", "name": "Which providers can the gateway route to?", "acceptedAnswer": {"@type": "Answer", "text": "OpenAI, Anthropic, OpenRouter, DeepSeek, Venice, Hetzner, Maple/TryMaple, Gemini, and Ollama, through either the OpenAI-compatible endpoint or provider passthrough."}}]}</script>
+  <script defer src="https://owlee.flowstate.market/data.js" data-site="pub_W08UMyJA8xu02M3K5mJo" data-exclude-search="true" data-exclude-hash="true"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: oklch(97.5% 0.012 72);
+      --bg-subtle: oklch(94% 0.018 72);
+      --ink: oklch(18% 0.02 65);
+      --ink-muted: oklch(42% 0.02 65);
+      --accent: oklch(46% 0.14 38);
+      --border: oklch(86% 0.018 72);
+      --card: oklch(99% 0.008 72);
+      --code-bg: oklch(17% 0.015 65);
+      --code-ink: oklch(93% 0.012 72);
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+      line-height: 1.65;
+      overflow-x: clip;
+    }
+    a { color: inherit; }
+    nav {
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .nav-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: -0.03em;
+      text-decoration: none;
+    }
+    .logo-num { color: var(--accent); }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+    }
+    .nav-links a { text-decoration: none; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-cta {
+      background: var(--ink);
+      color: var(--bg) !important;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-weight: 500;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 48px 20px 80px; }
+    .article-wrap { max-width: 800px; margin: 0 auto; padding: 44px 20px 80px; }
+    .eyebrow {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(2rem, 5vw, 3.25rem);
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      margin-bottom: 18px;
+    }
+    h2 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      line-height: 1.18;
+      margin-bottom: 14px;
+    }
+    .lede { font-size: 1.08rem; color: var(--ink-muted); max-width: 64ch; margin-bottom: 24px; }
+    .grid {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      margin-top: 32px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .card h3 {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.2rem;
+      line-height: 1.22;
+      margin-bottom: 8px;
+    }
+    .card h3 a { text-decoration: none; }
+    .card h3 a:hover { color: var(--accent); }
+    .card p { font-size: 0.94rem; color: var(--ink-muted); }
+    .read-link { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 0.9rem; }
+    .takeaways {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin: 28px 0 36px;
+    }
+    .takeaways ul { padding-left: 20px; display: grid; gap: 8px; font-size: 0.96rem; }
+    .section-block { border-top: 1px solid var(--border); padding: 28px 0; }
+    .section-block p { margin-bottom: 14px; color: var(--ink); }
+    .checklist {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px 16px 34px;
+      display: grid;
+      gap: 8px;
+      font-size: 0.95rem;
+      margin-top: 12px;
+    }
+    .code-box {
+      background: var(--code-bg);
+      color: var(--code-ink);
+      border-radius: 12px;
+      padding: 20px;
+      margin: 28px 0;
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      color: oklch(78% 0.02 72);
+    }
+    .copy-btn {
+      background: oklch(28% 0.02 65);
+      color: var(--code-ink);
+      border: 1px solid oklch(40% 0.02 65);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    pre {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.84rem;
+      line-height: 1.6;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    details { border-top: 1px solid var(--border); padding: 16px 0; }
+    details:last-of-type { border-bottom: 1px solid var(--border); }
+    summary { cursor: pointer; font-weight: 600; }
+    details p { margin-top: 10px; color: var(--ink-muted); font-size: 0.95rem; }
+    .cta-box {
+      background: var(--ink);
+      color: var(--bg);
+      border-radius: 16px;
+      padding: 32px;
+      margin-top: 40px;
+    }
+    .cta-box p { color: oklch(84% 0.015 72); margin-bottom: 20px; max-width: 58ch; }
+    .btn-light {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 600;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 0.94rem;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 20px 44px;
+      color: var(--ink-muted);
+      font-size: 0.88rem;
+    }
+    .footer-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }
+    .footer-links a { text-decoration: none; }
+    </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-inner">
+      <a href="/" class="logo"><span class="logo-num">21</span>pins</a>
+      <div class="nav-links">
+        <a href="/guides">All Guides</a>
+        <a href="/#pins">7 pins</a>
+        <a href="/#quickstart" class="nav-cta">Install CLI →</a>
+      </div>
+    </div>
+  </nav>
+  <article class="article-wrap">
+    <div class="eyebrow"><a href="/guides" style="text-decoration:none;color:var(--accent);">← Guides</a> · Local LLM Gateway · 5 min read</div>
+    <h1>Route OpenAI and Anthropic Keys Through One Local Gateway</h1>
+    <p class="lede">Local agent setups usually end up with provider keys spread across shell profiles, .env files, and MCP configs, with no record of which app used which. A loopback gateway on 127.0.0.1:8787 stores the keys once, hands each app a scoped token, and logs every request.</p>
+
+    <aside class="takeaways">
+      <div class="eyebrow">Key takeaways</div>
+      <ul><li>Keep provider API keys in one 0600 file at ~/.config/21pins/state.json instead of copying them into every project.</li><li>Give each app its own scoped bearer token so usage stays attributable and revocation is cheap.</li><li>Point OpenAI-compatible clients at http://127.0.0.1:8787/v1 and send Anthropic requests through provider passthrough.</li><li>Check the loopback ledger at GET /v1/usage or GET /ui before blaming a model for a cost spike.</li></ul>
+    </aside>
+
+    <section class="section-block">
+                  <div class="eyebrow">01</div>
+                  <h2>Why one gateway beats a folder of .env files</h2>
+                  <p>Most local agent setups end up with the same mess: OPENAI_API_KEY in a shell profile, ANTHROPIC_API_KEY in a project .env, a third key pasted into an MCP server config, and no record of which process used which. Rotating a key means hunting through every file you own.</p><p>21pins is a local-first Go CLI that runs a gateway on 127.0.0.1:8787. Provider keys live in ~/.config/21pins/state.json with file mode 0600, and each app gets its own bearer token instead of the raw provider key. Apps talk to the loopback address; the gateway talks to the provider.</p><p>Because the listener is loopback, it is not exposed to your network, and you get one choke point for policy. The seven control pins (Identity, Delegation, Scope, Data boundaries, Budget, Vendor, Approval threshold) are enforced there instead of being re-implemented in five different repos.</p>
+                  <ul class="checklist"><li>Inventory every place a provider key currently lives: shell profiles, .env files, MCP configs, CI secrets.</li><li>Move those keys into ~/.config/21pins/state.json once, then confirm the file is mode 0600.</li><li>Replace each app&#x27;s provider key with a scoped 21pins bearer token.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">02</div>
+                  <h2>Store keys once, then issue scoped tokens per app</h2>
+                  <p>The unit of access in 21pins is a scoped per-app bearer token, not a shared master key. A coding agent, an MCP tool, and a notebook each get their own token, so revoking one does not break the rest and usage stays attributable.</p><p>Scope is one of the seven control pins the gateway enforces: what a token may reach is decided at the gateway, not by the app. Budget and vendor pins matter most for teams: set a spend ceiling per token before a runaway agent loop burns your quota, and restrict which upstream providers a token may reach so test traffic never lands on a paid endpoint.</p>
+                  <ul class="checklist"><li>Create one token per app or per developer, never one shared token.</li><li>Set a budget pin on every token used by an autonomous agent.</li><li>Set a vendor pin where data is not allowed to leave a specific provider.</li><li>Revoke the token instead of rotating the underlying provider key.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">03</div>
+                  <h2>Point OpenAI and Anthropic clients at 127.0.0.1:8787</h2>
+                  <p>The gateway speaks the OpenAI-compatible shape at POST /v1/chat/completions, so anything with a configurable base URL works: set the base URL to http://127.0.0.1:8787/v1 and the API key to your 21pins token. Anthropic requests can use provider passthrough, which keeps native request fields intact.</p><p>Supported upstreams are OpenAI, Anthropic, OpenRouter, DeepSeek, Venice, Hetzner, Maple/TryMaple, Gemini, and Ollama. That is what makes local work practical: one client config, and you can switch between a hosted model and a local Ollama model without editing the app.</p><p>One limit worth stating plainly: 21pins does not convert consumer subscriptions like Claude Code or Codex CLI into API credentials. You still need real API keys for the providers you call; the gateway stores and routes them.</p>
+                  <ul class="checklist"><li>Set the base URL to http://127.0.0.1:8787/v1 in the OpenAI SDK.</li><li>Use the 21pins token as the bearer credential, not the provider key.</li><li>Send a one-line curl request before wiring the gateway into an agent.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">04</div>
+                  <h2>Use the ledger to see what actually ran</h2>
+                  <p>Every request through the loopback gateway is recorded in a local usage ledger. GET /v1/usage returns the data as JSON for scripts; GET /ui gives you a browser view. Both are loopback-only, so they are reachable from your machine and nowhere else.</p><p>21pins also issues signed local execution receipts: signed records of execution that can be verified, rather than a log file someone could edit. That is the difference between &quot;I think the agent ran locally&quot; and evidence you can attach to a review.</p><p>Keep the ledger honest by giving every app a distinct token. If two tools share a token, the usage numbers merge and you lose the ability to tell which one did the work.</p>
+                  <ul class="checklist"><li>Poll GET /v1/usage from a script or cron job to watch spend.</li><li>Open GET /ui when debugging a cost spike.</li><li>Archive signed receipts for anything that needs an audit trail.</li></ul>
+                </section>
+    <section class="code-box">
+              <div class="code-head">
+                <span>Copy-ready CLI / policy snippet</span>
+                <button class="copy-btn" type="button" onclick="copySnippet(this)">copy</button>
+              </div>
+              <pre id="snippet"># Confirm the key file is private: expect -rw-------
+ls -l ~/.config/21pins/state.json
+
+# Call the gateway with an app token, not a provider key
+export GATEWAY=http://127.0.0.1:8787
+export APP_TOKEN=&lt;scoped-21pins-token&gt;
+
+curl &quot;$GATEWAY/v1/chat/completions&quot; \
+  -H &quot;Authorization: Bearer $APP_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;model&quot;:&quot;gpt-4o-mini&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;ping&quot;}]}&#x27;
+
+# Check the local ledger for what that token used
+curl &quot;$GATEWAY/v1/usage&quot;</pre>
+            </section>
+
+    <section class="section-block">
+      <div class="eyebrow">Frequently asked questions</div>
+      <details><summary>Can I use my Claude Code or Codex CLI subscription through the gateway?</summary><p>No. 21pins routes API keys and does not turn consumer subscriptions like Claude Code or Codex CLI into API credentials. Use a real provider API key for the models you call.</p></details><details><summary>Where are my provider keys stored?</summary><p>In ~/.config/21pins/state.json with file mode 0600 on your machine. Apps never see them; they receive scoped bearer tokens instead.</p></details><details><summary>Which providers can the gateway route to?</summary><p>OpenAI, Anthropic, OpenRouter, DeepSeek, Venice, Hetzner, Maple/TryMaple, Gemini, and Ollama, through either the OpenAI-compatible endpoint or provider passthrough.</p></details>
+    </section>
+
+    <section class="cta-box">
+      <div class="eyebrow" style="color:oklch(75% 0.12 50);">Local-first control</div>
+      <h2>Put your keys behind one loopback gateway</h2>
+      <p>Install the 21pins CLI, store your provider keys once, and issue a scoped token to each app. From then on every request is routed, scoped, and logged on 127.0.0.1:8787.</p>
+      <a class="btn-light" href="/#quickstart">Install 21pins CLI →</a>
+    </section>
+
+    <section style="margin-top:48px;">
+      <div class="eyebrow">More 21pins guides</div>
+      <div class="grid"><article class="card">
+              <div>
+                <div class="eyebrow">Agent Guardrails</div>
+                <h3><a href="/guides/seven-pin-ai-agent-policy">7-Pin Guardrails for Coding Agents: A Practical Policy Guide</a></h3>
+              </div>
+              <a class="read-link" href="/guides/seven-pin-ai-agent-policy">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Cost Control</div>
+                <h3><a href="/guides/openrouter-cost-caps-and-receipts">Hard Spend Caps and Execution Receipts for OpenRouter</a></h3>
+              </div>
+              <a class="read-link" href="/guides/openrouter-cost-caps-and-receipts">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Secrets Management</div>
+                <h3><a href="/guides/stop-leaking-llm-keys-in-dotenv">Stop Leaking LLM Keys in .env: Scoped Local Tokens</a></h3>
+              </div>
+              <a class="read-link" href="/guides/stop-leaking-llm-keys-in-dotenv">Read guide →</a>
+            </article></div>
+    </section>
+  </article>
+  <footer>
+    <div class="footer-inner">
+      <div><strong>21pins</strong> · Local-first key custody &amp; routing for AI builders</div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/guides">Guides</a>
+        <a href="https://github.com/automatethething/21pins">Repository</a>
+      </div>
+    </div>
+  </footer>
+  <script>
+    function copySnippet(btn) {
+      var el = document.getElementById('snippet');
+      if (!el) return;
+      navigator.clipboard.writeText(el.textContent || '').then(function() {
+        btn.textContent = 'copied!';
+        setTimeout(function() { btn.textContent = 'copy'; }, 1800);
+      });
+    }
+  </script>
+</body>
+</html>

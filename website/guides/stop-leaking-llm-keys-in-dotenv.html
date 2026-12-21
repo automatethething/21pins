@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stop Leaking LLM Keys in .env: Scoped Local Tokens | 21pins</title>
+  <meta name="description" content="Why every repo ends up with a .env full of live LLM keys, and how a loopback gateway with per-app bearer tokens and 7 control pins contains the damage.">
+  <link rel="canonical" href="https://21pins.com/guides/stop-leaking-llm-keys-in-dotenv">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="21pins">
+  <meta property="og:url" content="https://21pins.com/guides/stop-leaking-llm-keys-in-dotenv">
+  <meta property="og:title" content="Stop Leaking LLM Keys in .env: Scoped Local Tokens">
+  <meta property="og:description" content="Stop sharing one provider key: per-app tokens, 0600 file, loopback.">
+  <meta property="og:image" content="https://21pins.com/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Stop Leaking LLM Keys in .env: Scoped Local Tokens">
+  <meta name="twitter:description" content="Stop sharing one provider key: per-app tokens, 0600 file, loopback.">
+  <meta name="twitter:image" content="https://21pins.com/twitter-image.png">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Outfit:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Stop Leaking LLM Keys in .env: Scoped Local Tokens", "description": "Why every repo ends up with a .env full of live LLM keys, and how a loopback gateway with per-app bearer tokens and 7 control pins contains the damage.", "url": "https://21pins.com/guides/stop-leaking-llm-keys-in-dotenv", "publisher": {"@type": "Organization", "name": "21pins", "url": "https://21pins.com"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does this work with my Claude Code or Codex CLI subscription?", "acceptedAnswer": {"@type": "Answer", "text": "No. 21pins routes API keys you hold; it does not convert consumer subscriptions into API credentials. Keep using subscription access as intended and send your own API keys through the gateway."}}, {"@type": "Question", "name": "Which providers can the gateway send requests to?", "acceptedAnswer": {"@type": "Answer", "text": "OpenAI, Anthropic, OpenRouter, DeepSeek, Venice, Hetzner, Maple/TryMaple, Gemini, and Ollama, via OpenAI-compatible POST /v1/chat/completions or provider passthrough requests."}}, {"@type": "Question", "name": "Where are my keys stored, and who can read them?", "acceptedAnswer": {"@type": "Answer", "text": "In ~/.config/21pins/state.json with file mode 0600, so only your user account can read or write it. Apps receive scoped bearer tokens instead of the keys themselves."}}]}</script>
+  <script defer src="https://owlee.flowstate.market/data.js" data-site="pub_W08UMyJA8xu02M3K5mJo" data-exclude-search="true" data-exclude-hash="true"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: oklch(97.5% 0.012 72);
+      --bg-subtle: oklch(94% 0.018 72);
+      --ink: oklch(18% 0.02 65);
+      --ink-muted: oklch(42% 0.02 65);
+      --accent: oklch(46% 0.14 38);
+      --border: oklch(86% 0.018 72);
+      --card: oklch(99% 0.008 72);
+      --code-bg: oklch(17% 0.015 65);
+      --code-ink: oklch(93% 0.012 72);
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+      line-height: 1.65;
+      overflow-x: clip;
+    }
+    a { color: inherit; }
+    nav {
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .nav-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: -0.03em;
+      text-decoration: none;
+    }
+    .logo-num { color: var(--accent); }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+    }
+    .nav-links a { text-decoration: none; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-cta {
+      background: var(--ink);
+      color: var(--bg) !important;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-weight: 500;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 48px 20px 80px; }
+    .article-wrap { max-width: 800px; margin: 0 auto; padding: 44px 20px 80px; }
+    .eyebrow {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(2rem, 5vw, 3.25rem);
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      margin-bottom: 18px;
+    }
+    h2 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      line-height: 1.18;
+      margin-bottom: 14px;
+    }
+    .lede { font-size: 1.08rem; color: var(--ink-muted); max-width: 64ch; margin-bottom: 24px; }
+    .grid {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      margin-top: 32px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .card h3 {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.2rem;
+      line-height: 1.22;
+      margin-bottom: 8px;
+    }
+    .card h3 a { text-decoration: none; }
+    .card h3 a:hover { color: var(--accent); }
+    .card p { font-size: 0.94rem; color: var(--ink-muted); }
+    .read-link { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 0.9rem; }
+    .takeaways {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin: 28px 0 36px;
+    }
+    .takeaways ul { padding-left: 20px; display: grid; gap: 8px; font-size: 0.96rem; }
+    .section-block { border-top: 1px solid var(--border); padding: 28px 0; }
+    .section-block p { margin-bottom: 14px; color: var(--ink); }
+    .checklist {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px 16px 34px;
+      display: grid;
+      gap: 8px;
+      font-size: 0.95rem;
+      margin-top: 12px;
+    }
+    .code-box {
+      background: var(--code-bg);
+      color: var(--code-ink);
+      border-radius: 12px;
+      padding: 20px;
+      margin: 28px 0;
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      color: oklch(78% 0.02 72);
+    }
+    .copy-btn {
+      background: oklch(28% 0.02 65);
+      color: var(--code-ink);
+      border: 1px solid oklch(40% 0.02 65);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    pre {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.84rem;
+      line-height: 1.6;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    details { border-top: 1px solid var(--border); padding: 16px 0; }
+    details:last-of-type { border-bottom: 1px solid var(--border); }
+    summary { cursor: pointer; font-weight: 600; }
+    details p { margin-top: 10px; color: var(--ink-muted); font-size: 0.95rem; }
+    .cta-box {
+      background: var(--ink);
+      color: var(--bg);
+      border-radius: 16px;
+      padding: 32px;
+      margin-top: 40px;
+    }
+    .cta-box p { color: oklch(84% 0.015 72); margin-bottom: 20px; max-width: 58ch; }
+    .btn-light {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 600;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 0.94rem;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 20px 44px;
+      color: var(--ink-muted);
+      font-size: 0.88rem;
+    }
+    .footer-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }
+    .footer-links a { text-decoration: none; }
+    </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-inner">
+      <a href="/" class="logo"><span class="logo-num">21</span>pins</a>
+      <div class="nav-links">
+        <a href="/guides">All Guides</a>
+        <a href="/#pins">7 pins</a>
+        <a href="/#quickstart" class="nav-cta">Install CLI →</a>
+      </div>
+    </div>
+  </nav>
+  <article class="article-wrap">
+    <div class="eyebrow"><a href="/guides" style="text-decoration:none;color:var(--accent);">← Guides</a> · Secrets Management · 6 min read</div>
+    <h1>Stop Leaking LLM Keys in .env: Scoped Local Tokens</h1>
+    <p class="lede">Most repos and agent workspaces still hand out full-privilege LLM provider keys through .env files, so one copied file compromises every app at once. The fix: keep provider keys in one 0600 file, give each app a scoped bearer token, and route traffic through a loopback gateway you can audit and revoke per app.</p>
+
+    <aside class="takeaways">
+      <div class="eyebrow">Key takeaways</div>
+      <ul><li>A .env file hands every app the same full-privilege provider key, so one leaked copy exposes all of them at once.</li><li>A gateway on 127.0.0.1:8787 lets apps hold scoped bearer tokens while the real keys stay in ~/.config/21pins/state.json (0600).</li><li>The seven control pins (Identity, Delegation, Scope, Data boundaries, Budget, Vendor, Approval threshold) turn a bearer token into an enforceable policy.</li><li>A loopback usage ledger and signed execution receipts make revoking one app a one-token job instead of a global rotation.</li></ul>
+    </aside>
+
+    <section class="section-block">
+                  <div class="eyebrow">01</div>
+                  <h2>Why .env Files Leak LLM Keys</h2>
+                  <p>The .env file was built for one developer on one machine. Today the same pattern feeds coding agents, MCP servers, notebooks, docker-compose stacks, and CI runners, and every copy usually holds a full-privilege provider key. A key handed to an agent so it can summarize a file is also a key that can drain your account from anywhere on the internet.</p><p>The failure modes are mundane: a committed .env.local, a key baked into an image layer, a stack trace that prints the environment, a screenshare, a debugging session where an agent echoes its own config. Because the key is long-lived and shared across apps, you cannot tell which app spent the money, and you cannot revoke one app without breaking five others.</p><p>Rotation is the real tax: before you can rotate, you have to find every copy, and most teams never finish that search. .env is a file format, not an access-control system.</p>
+                  <ul class="checklist"><li>Sweep every consumer, not just git: run rg -l &#x27;sk-&#x27; --hidden -g &#x27;!.git&#x27; across repos, container build contexts, and agent workspaces.</li><li>Treat any .env that reached a git remote, an image layer, or a shared drive as compromised, even if it was deleted later.</li><li>Stop calling it scoping when two apps share one key: you cannot attribute spend or revoke safely.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">02</div>
+                  <h2>Move Keys Once, Issue Scoped Tokens</h2>
+                  <p>Move the provider keys out of the repo and into one place: the 21pins CLI stores them in ~/.config/21pins/state.json with file mode 0600, readable only by your user. Each app, agent, or MCP server gets its own bearer token instead, and you point its OpenAI-compatible base URL at http://127.0.0.1:8787/v1. The app never sees the provider key, and you can revoke its token without touching anything else.</p><p>The gateway routes POST /v1/chat/completions or provider passthrough requests to OpenAI, Anthropic, OpenRouter, DeepSeek, Venice, Hetzner, Maple/TryMaple, Gemini, or Ollama. One local endpoint can serve an agent on Anthropic models and a script on local Ollama, without two credential sets in two .env files.</p><p>One boundary worth stating: 21pins manages API keys and routes requests. It does not turn a Claude Code or Codex CLI consumer subscription into an API credential. If you use subscription access, keep using it as intended; the gateway is for the keys you actually hold.</p>
+                  <ul class="checklist"><li>Keep provider keys in ~/.config/21pins/state.json (0600) and delete them from project-level .env files.</li><li>Issue a separate bearer token per app, agent, or MCP server so usage stays attributable.</li><li>Point clients at http://127.0.0.1:8787/v1 instead of vendor URLs, so every request passes the same path.</li><li>Never commit a token; if one lands in a repo, revoke it and issue a new one.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">03</div>
+                  <h2>Set the Seven Pins Before Real Traffic</h2>
+                  <p>A token is only as useful as the policy attached to it. 21pins enforces seven control pins: Identity, Delegation, Scope, Data boundaries, Budget, Vendor, and Approval threshold. Set them per app before the first request; retrofitting policy after an agent has run for a week means the audit trail you wanted is already gone.</p><p>In practice, decide each pin explicitly: which app this is (Identity), whether it may act for another (Delegation), which endpoints and models it may reach (Scope), what may cross the loopback line (Data boundaries), what it may spend (Budget), which providers are allowed (Vendor), and what needs a human (Approval threshold). Start narrow on Vendor and Data boundaries, then set Budget, then Scope, and let the approval threshold catch what does not fit the pattern.</p><p>A pin nobody can explain is a pin nobody will maintain. Write the reason next to each setting and revisit it when an app changes what it does.</p>
+                  <ul class="checklist"><li>Vendor: allow only the providers an app actually needs, and pin Ollama for anything that must not leave the machine.</li><li>Budget: set a per-app cap low enough that a runaway loop is annoying, not expensive.</li><li>Data boundaries: decide which data classes may cross the loopback boundary before the app runs, not after.</li><li>Approval threshold: route large spend, new vendors, or sensitive context to a human instead of failing silently.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">04</div>
+                  <h2>Watch the Ledger and Rotate on Evidence</h2>
+                  <p>Because the gateway is the only path to the provider, it can record every request. GET /v1/usage returns the loopback usage ledger, and GET /ui gives you a browsable view of the same data. Signed local execution receipts let you show, after the fact, what ran with which token, without shipping logs to a third party.</p><p>The loop: check usage weekly, flag tokens with anomalous spend or odd hours, and compare that against what the app should be doing. When something looks wrong, revoke that app&#x27;s token rather than the provider key, and every other app keeps running. Rotation stops being archaeology.</p><p>Keep the listener on loopback. 127.0.0.1:8787 is not reachable from the LAN, which is the point; do not put a reverse proxy or tunnel in front of it for convenience, because that turns a local secrets boundary into a public one.</p>
+                  <ul class="checklist"><li>Poll curl -s http://127.0.0.1:8787/v1/usage and do a visual pass in http://127.0.0.1:8787/ui.</li><li>Archive signed execution receipts for anything touching customer data or crossing an approval threshold.</li><li>Revoke per app, not globally: one bad token should not break every agent you run.</li><li>Keep the gateway bound to 127.0.0.1 and refuse requests to expose it through a proxy or tunnel.</li></ul>
+                </section>
+    <section class="code-box">
+              <div class="code-head">
+                <span>Copy-ready CLI / policy snippet</span>
+                <button class="copy-btn" type="button" onclick="copySnippet(this)">copy</button>
+              </div>
+              <pre id="snippet"># Task: migrate this repo off .env provider keys onto the local 21pins gateway.
+# Ground truth: gateway = http://127.0.0.1:8787/v1 (loopback only); provider keys live in
+# ~/.config/21pins/state.json (mode 0600); each app gets its own scoped bearer token.
+
+1. INVENTORY. Run: rg -l &#x27;sk-|_API_KEY&#x27; --hidden -g &#x27;!.git&#x27;
+   List every file, image build context, and CI secret that holds a provider key.
+2. STORE ONCE. Move each provider key into 21pins via the CLI, then delete the repo copies.
+3. ISSUE ONE TOKEN PER APP. Decide every pin explicitly:
+   Identity=&lt;app&gt;  Delegation=&lt;none | acts for X&gt;  Scope=&lt;models and endpoints&gt;
+   Data boundaries=&lt;what may leave the machine&gt;  Budget=&lt;cap&gt;
+   Vendor=&lt;only the providers it needs; Ollama for anything that must stay local&gt;
+   Approval threshold=&lt;what needs a human&gt;
+4. REWIRE. In the app environment:
+   export OPENAI_BASE_URL=http://127.0.0.1:8787/v1
+   export OPENAI_API_KEY=&lt;this app&#x27;s scoped token&gt;   # never a provider key
+5. VERIFY. curl -s http://127.0.0.1:8787/v1/usage -H &quot;Authorization: Bearer $OPENAI_API_KEY&quot;
+   Then open http://127.0.0.1:8787/ui and confirm only this token&#x27;s traffic appears.
+6. REPORT. Files changed, tokens issued, keys rotated, and anything that must not cross the loopback boundary.</pre>
+            </section>
+
+    <section class="section-block">
+      <div class="eyebrow">Frequently asked questions</div>
+      <details><summary>Does this work with my Claude Code or Codex CLI subscription?</summary><p>No. 21pins routes API keys you hold; it does not convert consumer subscriptions into API credentials. Keep using subscription access as intended and send your own API keys through the gateway.</p></details><details><summary>Which providers can the gateway send requests to?</summary><p>OpenAI, Anthropic, OpenRouter, DeepSeek, Venice, Hetzner, Maple/TryMaple, Gemini, and Ollama, via OpenAI-compatible POST /v1/chat/completions or provider passthrough requests.</p></details><details><summary>Where are my keys stored, and who can read them?</summary><p>In ~/.config/21pins/state.json with file mode 0600, so only your user account can read or write it. Apps receive scoped bearer tokens instead of the keys themselves.</p></details>
+    </section>
+
+    <section class="cta-box">
+      <div class="eyebrow" style="color:oklch(75% 0.12 50);">Local-first control</div>
+      <h2>Move One Agent Off .env</h2>
+      <p>Pick one agent or script: store its provider key in 21pins, issue a scoped token, and confirm requests still answer on 127.0.0.1:8787. Then delete the provider key from that project&#x27;s .env and check the usage ledger to prove nothing else broke.</p>
+      <a class="btn-light" href="/#quickstart">Install 21pins CLI →</a>
+    </section>
+
+    <section style="margin-top:48px;">
+      <div class="eyebrow">More 21pins guides</div>
+      <div class="grid"><article class="card">
+              <div>
+                <div class="eyebrow">Local LLM Gateway</div>
+                <h3><a href="/guides/openai-anthropic-local-gateway">Route OpenAI and Anthropic Keys Through One Local Gateway</a></h3>
+              </div>
+              <a class="read-link" href="/guides/openai-anthropic-local-gateway">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Agent Guardrails</div>
+                <h3><a href="/guides/seven-pin-ai-agent-policy">7-Pin Guardrails for Coding Agents: A Practical Policy Guide</a></h3>
+              </div>
+              <a class="read-link" href="/guides/seven-pin-ai-agent-policy">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Cost Control</div>
+                <h3><a href="/guides/openrouter-cost-caps-and-receipts">Hard Spend Caps and Execution Receipts for OpenRouter</a></h3>
+              </div>
+              <a class="read-link" href="/guides/openrouter-cost-caps-and-receipts">Read guide →</a>
+            </article></div>
+    </section>
+  </article>
+  <footer>
+    <div class="footer-inner">
+      <div><strong>21pins</strong> · Local-first key custody &amp; routing for AI builders</div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/guides">Guides</a>
+        <a href="https://github.com/automatethething/21pins">Repository</a>
+      </div>
+    </div>
+  </footer>
+  <script>
+    function copySnippet(btn) {
+      var el = document.getElementById('snippet');
+      if (!el) return;
+      navigator.clipboard.writeText(el.textContent || '').then(function() {
+        btn.textContent = 'copied!';
+        setTimeout(function() { btn.textContent = 'copy'; }, 1800);
+      });
+    }
+  </script>
+</body>
+</html>

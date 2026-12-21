@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hybrid Ollama + Cloud Routing Behind One Localhost Endpoint | 21pins</title>
+  <meta name="description" content="Route local Ollama and cloud models through one loopback gateway: per-app scoped tokens, vendor allowlists, budget caps, and a usage ledger.">
+  <link rel="canonical" href="https://21pins.com/guides/ollama-hybrid-local-cloud-routing">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="21pins">
+  <meta property="og:url" content="https://21pins.com/guides/ollama-hybrid-local-cloud-routing">
+  <meta property="og:title" content="Hybrid Ollama + Cloud Routing Behind One Localhost Endpoint">
+  <meta property="og:description" content="Route Ollama and cloud models through one localhost gateway.">
+  <meta property="og:image" content="https://21pins.com/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Hybrid Ollama + Cloud Routing Behind One Localhost Endpoint">
+  <meta name="twitter:description" content="Route Ollama and cloud models through one localhost gateway.">
+  <meta name="twitter:image" content="https://21pins.com/twitter-image.png">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Outfit:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Hybrid Ollama + Cloud Routing Behind One Localhost Endpoint", "description": "Route local Ollama and cloud models through one loopback gateway: per-app scoped tokens, vendor allowlists, budget caps, and a usage ledger.", "url": "https://21pins.com/guides/ollama-hybrid-local-cloud-routing", "publisher": {"@type": "Organization", "name": "21pins", "url": "https://21pins.com"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Can one app use both Ollama and a cloud provider?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Both are reached through the same OpenAI-compatible endpoint on 127.0.0.1:8787, so you pick per request by model, and the Vendor and Data boundaries pins decide which providers that app's token may reach at all."}}, {"@type": "Question", "name": "Does 21pins turn my Claude Code or Codex CLI subscription into an API key?", "acceptedAnswer": {"@type": "Answer", "text": "No. It routes to provider APIs using real credentials, or to local Ollama. Consumer subscriptions are not API credentials, and 21pins does not convert them into any."}}, {"@type": "Question", "name": "Where do provider keys live, and what do my apps get instead?", "acceptedAnswer": {"@type": "Answer", "text": "Provider keys are stored once in ~/.config/21pins/state.json with file mode 0600. Apps get scoped per-app bearer tokens instead of the keys themselves."}}]}</script>
+  <script defer src="https://owlee.flowstate.market/data.js" data-site="pub_W08UMyJA8xu02M3K5mJo" data-exclude-search="true" data-exclude-hash="true"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: oklch(97.5% 0.012 72);
+      --bg-subtle: oklch(94% 0.018 72);
+      --ink: oklch(18% 0.02 65);
+      --ink-muted: oklch(42% 0.02 65);
+      --accent: oklch(46% 0.14 38);
+      --border: oklch(86% 0.018 72);
+      --card: oklch(99% 0.008 72);
+      --code-bg: oklch(17% 0.015 65);
+      --code-ink: oklch(93% 0.012 72);
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+      line-height: 1.65;
+      overflow-x: clip;
+    }
+    a { color: inherit; }
+    nav {
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .nav-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: -0.03em;
+      text-decoration: none;
+    }
+    .logo-num { color: var(--accent); }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+    }
+    .nav-links a { text-decoration: none; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-cta {
+      background: var(--ink);
+      color: var(--bg) !important;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-weight: 500;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 48px 20px 80px; }
+    .article-wrap { max-width: 800px; margin: 0 auto; padding: 44px 20px 80px; }
+    .eyebrow {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(2rem, 5vw, 3.25rem);
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      margin-bottom: 18px;
+    }
+    h2 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      line-height: 1.18;
+      margin-bottom: 14px;
+    }
+    .lede { font-size: 1.08rem; color: var(--ink-muted); max-width: 64ch; margin-bottom: 24px; }
+    .grid {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      margin-top: 32px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .card h3 {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.2rem;
+      line-height: 1.22;
+      margin-bottom: 8px;
+    }
+    .card h3 a { text-decoration: none; }
+    .card h3 a:hover { color: var(--accent); }
+    .card p { font-size: 0.94rem; color: var(--ink-muted); }
+    .read-link { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 0.9rem; }
+    .takeaways {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin: 28px 0 36px;
+    }
+    .takeaways ul { padding-left: 20px; display: grid; gap: 8px; font-size: 0.96rem; }
+    .section-block { border-top: 1px solid var(--border); padding: 28px 0; }
+    .section-block p { margin-bottom: 14px; color: var(--ink); }
+    .checklist {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px 16px 34px;
+      display: grid;
+      gap: 8px;
+      font-size: 0.95rem;
+      margin-top: 12px;
+    }
+    .code-box {
+      background: var(--code-bg);
+      color: var(--code-ink);
+      border-radius: 12px;
+      padding: 20px;
+      margin: 28px 0;
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      color: oklch(78% 0.02 72);
+    }
+    .copy-btn {
+      background: oklch(28% 0.02 65);
+      color: var(--code-ink);
+      border: 1px solid oklch(40% 0.02 65);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    pre {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.84rem;
+      line-height: 1.6;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    details { border-top: 1px solid var(--border); padding: 16px 0; }
+    details:last-of-type { border-bottom: 1px solid var(--border); }
+    summary { cursor: pointer; font-weight: 600; }
+    details p { margin-top: 10px; color: var(--ink-muted); font-size: 0.95rem; }
+    .cta-box {
+      background: var(--ink);
+      color: var(--bg);
+      border-radius: 16px;
+      padding: 32px;
+      margin-top: 40px;
+    }
+    .cta-box p { color: oklch(84% 0.015 72); margin-bottom: 20px; max-width: 58ch; }
+    .btn-light {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 600;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 0.94rem;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 20px 44px;
+      color: var(--ink-muted);
+      font-size: 0.88rem;
+    }
+    .footer-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }
+    .footer-links a { text-decoration: none; }
+    </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-inner">
+      <a href="/" class="logo"><span class="logo-num">21</span>pins</a>
+      <div class="nav-links">
+        <a href="/guides">All Guides</a>
+        <a href="/#pins">7 pins</a>
+        <a href="/#quickstart" class="nav-cta">Install CLI →</a>
+      </div>
+    </div>
+  </nav>
+  <article class="article-wrap">
+    <div class="eyebrow"><a href="/guides" style="text-decoration:none;color:var(--accent);">← Guides</a> · Local LLM Gateway · 5 min read</div>
+    <h1>Hybrid Ollama + Cloud Routing Behind One Localhost Endpoint</h1>
+    <p class="lede">Local agents and MCP tools usually end up with a pile of .env files and provider keys spread across projects. A localhost gateway at 127.0.0.1:8787 fixes that: keep Ollama for private or cheap calls, route the rest to cloud providers, and control both with per-app tokens, vendor allowlists, and budget caps.</p>
+
+    <aside class="takeaways">
+      <div class="eyebrow">Key takeaways</div>
+      <ul><li>Point every agent at http://127.0.0.1:8787/v1 and give it its own scoped bearer token instead of a provider key.</li><li>Keep a local-first default on Ollama and make cloud calls an explicit, per-request decision.</li><li>Use the Vendor and Data boundaries pins to enforce routing rules in the gateway, not in developer discipline.</li><li>Check GET /v1/usage or GET /ui after each new agent ships so a retry loop shows up as a number, not a surprise bill.</li></ul>
+    </aside>
+
+    <section class="section-block">
+                  <div class="eyebrow">01</div>
+                  <h2>Start with one loopback endpoint, not five .env files</h2>
+                  <p>Most AI tooling starts as one script with one key and ends as six agents, three MCP servers, and a folder of .env files. Each new tool wants its own provider key, so keys get copied into shell history, docker-compose, and repos that should never have held them. 21pins replaces that spread with a single local-first gateway: a Go CLI that stores provider keys once, in ~/.config/21pins/state.json at mode 0600, and issues a scoped bearer token to each app that needs a model.</p><p>The gateway exposes an OpenAI-compatible POST /v1/chat/completions on 127.0.0.1:8787. For most SDKs and agent frameworks the change is two lines: base_url = http://127.0.0.1:8787/v1, and the app token where the provider key used to go. Ollama sits behind the same endpoint as OpenAI, Anthropic, OpenRouter, DeepSeek, Venice, Hetzner, Maple/TryMaple, and Gemini, so a local model and a cloud model are the same code path with a different model field.</p><p>The address is loopback, 127.0.0.1:8787, not a host on your network. Project files only need the local URL and a token you can revoke.</p>
+                  <ul class="checklist"><li>Set base_url to http://127.0.0.1:8787/v1 in each SDK instead of a provider&#x27;s public URL.</li><li>Issue a separate token per app or agent rather than sharing one dev token.</li><li>Keep ~/.config/21pins/state.json at mode 0600 and out of any repo or synced folder.</li><li>Delete per-project provider keys from .env files once the gateway is in the path.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">02</div>
+                  <h2>Route by sensitivity and cost, not by habit</h2>
+                  <p>Hybrid routing comes down to two questions per call: how sensitive is the payload, and how good does the answer need to be? Drafts, diff summaries, log triage, and anything touching a private repo are good Ollama candidates. Long-context reasoning, a tricky refactor, or a vendor whose model quality you specifically need are reasonable reasons to cross to a cloud provider. The gateway doesn&#x27;t change your prompt; it changes where the prompt goes.</p><p>Keep a local default and make cloud calls explicit. One agent can send a cheap classification call to Ollama and the hard step of the same conversation to a cloud model, because both are POST /v1/chat/completions with a different model. Provider passthrough covers requests that need a vendor-specific shape instead of the OpenAI schema.</p><p>The safety half is the Data boundaries and Vendor pins. For an app that handles customer data, don&#x27;t rely on developer discipline to keep payloads local: block cloud vendors for that app at the gateway, so a stray model name fails closed instead of shipping data out.</p>
+                  <ul class="checklist"><li>Classify each call before choosing a model: secrets, customer data, or unreleased code?</li><li>Default to Ollama and require an explicit model change for cloud calls.</li><li>Use the Data boundaries pin to block cloud vendors for apps that handle regulated data.</li><li>Treat consumer subscriptions like Claude Code or Codex CLI as non-credentials: hybrid routing needs real provider keys or local models.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">03</div>
+                  <h2>Give each agent the smallest scope that still works</h2>
+                  <p>Seven pins control what a token can do: Identity, Delegation, Scope, Data boundaries, Budget, Vendor, and Approval threshold. Read them as separate questions. Identity: which app is calling? Scope: which models and routes can it reach? Vendor: which providers are allowed? Data boundaries: what may leave the machine? Budget: what can it spend? Approval threshold: what needs a human first? Delegation: can it hand authority to another process?</p><p>The practical rule is one token per app, not one token per developer. A code-review bot, a log summarizer, and an editor plugin have different blast radii, and a shared dev token erases the difference the first time one of them loops. Set Budget and Approval threshold before anything runs autonomously, and narrow Vendor to the two providers the app actually uses.</p><p>Delegation is the pin people forget. If an MCP server can spawn another agent, the second agent inherits whatever the first could do unless you scope it deliberately.</p>
+                  <ul class="checklist"><li>Create one token per app or agent, named after the workload, not the person.</li><li>Narrow the Vendor allowlist to the providers that workload genuinely uses.</li><li>Set a Budget cap and an Approval threshold before enabling any autonomous loop.</li><li>Re-check Delegation whenever a tool can spawn sub-agents or background jobs.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">04</div>
+                  <h2>Audit what actually happened with the ledger and receipts</h2>
+                  <p>A routing rule is a hypothesis until you check the record. GET /v1/usage returns the loopback usage ledger, and GET /ui shows it in a browser at 127.0.0.1:8787. When a bill jumps or an agent feels slow, the ledger answers which app, which vendor, how many calls, instead of a grep through logs.</p><p>Signed local execution receipts answer a different question: proving a specific run happened as described. They earn their keep when a teammate asks why a model was called at 2am, when you compare two agents on the same task, or when a run touched customer data and you need an artifact rather than a screenshot.</p><p>Check usage after each new agent ships, and archive receipts for any run that spent real money or handled sensitive input.</p>
+                  <ul class="checklist"><li>Poll GET /v1/usage after each deploy to catch retry loops early.</li><li>Open the /ui page at 127.0.0.1:8787 when comparing apps side by side.</li><li>Archive signed execution receipts for runs that touched customer data or spent real budget.</li></ul>
+                </section>
+    <section class="code-box">
+              <div class="code-head">
+                <span>Copy-ready CLI / policy snippet</span>
+                <button class="copy-btn" type="button" onclick="copySnippet(this)">copy</button>
+              </div>
+              <pre id="snippet"># one endpoint, two destinations
+# 1) local call: Ollama, OpenAI-compatible shape
+curl -s http://127.0.0.1:8787/v1/chat/completions \
+  -H &quot;Authorization: Bearer $APP_TOKEN&quot; -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;model&quot;:&quot;llama3.1&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;summarize this diff&quot;}]}&#x27;
+
+# 2) cloud call: same URL and token, different model
+curl -s http://127.0.0.1:8787/v1/chat/completions \
+  -H &quot;Authorization: Bearer $APP_TOKEN&quot; -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;model&quot;:&quot;&lt;cloud-model&gt;&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;refactor this function&quot;}]}&#x27;
+
+# 3) audit: per-app, per-vendor calls in the loopback ledger
+curl -s http://127.0.0.1:8787/v1/usage</pre>
+            </section>
+
+    <section class="section-block">
+      <div class="eyebrow">Frequently asked questions</div>
+      <details><summary>Can one app use both Ollama and a cloud provider?</summary><p>Yes. Both are reached through the same OpenAI-compatible endpoint on 127.0.0.1:8787, so you pick per request by model, and the Vendor and Data boundaries pins decide which providers that app&#x27;s token may reach at all.</p></details><details><summary>Does 21pins turn my Claude Code or Codex CLI subscription into an API key?</summary><p>No. It routes to provider APIs using real credentials, or to local Ollama. Consumer subscriptions are not API credentials, and 21pins does not convert them into any.</p></details><details><summary>Where do provider keys live, and what do my apps get instead?</summary><p>Provider keys are stored once in ~/.config/21pins/state.json with file mode 0600. Apps get scoped per-app bearer tokens instead of the keys themselves.</p></details>
+    </section>
+
+    <section class="cta-box">
+      <div class="eyebrow" style="color:oklch(75% 0.12 50);">Local-first control</div>
+      <h2>Put Ollama and the cloud behind 127.0.0.1:8787</h2>
+      <p>Install the 21pins CLI, store your provider keys once, and give your first agent its own scoped token. Point it at http://127.0.0.1:8787/v1, run one Ollama call and one cloud call, then check GET /v1/usage to confirm both landed where you intended.</p>
+      <a class="btn-light" href="/#quickstart">Install 21pins CLI →</a>
+    </section>
+
+    <section style="margin-top:48px;">
+      <div class="eyebrow">More 21pins guides</div>
+      <div class="grid"><article class="card">
+              <div>
+                <div class="eyebrow">Local LLM Gateway</div>
+                <h3><a href="/guides/openai-anthropic-local-gateway">Route OpenAI and Anthropic Keys Through One Local Gateway</a></h3>
+              </div>
+              <a class="read-link" href="/guides/openai-anthropic-local-gateway">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Agent Guardrails</div>
+                <h3><a href="/guides/seven-pin-ai-agent-policy">7-Pin Guardrails for Coding Agents: A Practical Policy Guide</a></h3>
+              </div>
+              <a class="read-link" href="/guides/seven-pin-ai-agent-policy">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Cost Control</div>
+                <h3><a href="/guides/openrouter-cost-caps-and-receipts">Hard Spend Caps and Execution Receipts for OpenRouter</a></h3>
+              </div>
+              <a class="read-link" href="/guides/openrouter-cost-caps-and-receipts">Read guide →</a>
+            </article></div>
+    </section>
+  </article>
+  <footer>
+    <div class="footer-inner">
+      <div><strong>21pins</strong> · Local-first key custody &amp; routing for AI builders</div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/guides">Guides</a>
+        <a href="https://github.com/automatethething/21pins">Repository</a>
+      </div>
+    </div>
+  </footer>
+  <script>
+    function copySnippet(btn) {
+      var el = document.getElementById('snippet');
+      if (!el) return;
+      navigator.clipboard.writeText(el.textContent || '').then(function() {
+        btn.textContent = 'copied!';
+        setTimeout(function() { btn.textContent = 'copy'; }, 1800);
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Human-in-the-Loop Approval Thresholds for AI Tool Calls | 21pins</title>
+  <meta name="description" content="How to set human approval thresholds for AI tool calls: tier by blast radius, require named approvers for irreversible actions, and tune from receipts.">
+  <link rel="canonical" href="https://21pins.com/guides/human-in-the-loop-approval-thresholds">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="21pins">
+  <meta property="og:url" content="https://21pins.com/guides/human-in-the-loop-approval-thresholds">
+  <meta property="og:title" content="Human-in-the-Loop Approval Thresholds for AI Tool Calls">
+  <meta property="og:description" content="Set approval thresholds so risky AI tool calls wait for a human.">
+  <meta property="og:image" content="https://21pins.com/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Human-in-the-Loop Approval Thresholds for AI Tool Calls">
+  <meta name="twitter:description" content="Set approval thresholds so risky AI tool calls wait for a human.">
+  <meta name="twitter:image" content="https://21pins.com/twitter-image.png">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Outfit:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Human-in-the-Loop Approval Thresholds for AI Tool Calls", "description": "How to set human approval thresholds for AI tool calls: tier by blast radius, require named approvers for irreversible actions, and tune from receipts.", "url": "https://21pins.com/guides/human-in-the-loop-approval-thresholds", "publisher": {"@type": "Organization", "name": "21pins", "url": "https://21pins.com"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What is a human-in-the-loop approval threshold?", "acceptedAnswer": {"@type": "Answer", "text": "It is the rule that decides when an agent's tool call pauses for a person instead of executing. Good thresholds combine a tool class (read-only, reversible, irreversible) with limits on cost, data leaving your boundary, and target environment."}}, {"@type": "Question", "name": "Should the approval check live in the agent or in the gateway?", "acceptedAnswer": {"@type": "Answer", "text": "In the gateway, in front of the outbound request. Agents are easy to replace and easy to misconfigure; one shared gateway applies the same policy to all of them, and an agent cannot bypass it by pointing at a different base URL."}}, {"@type": "Question", "name": "Does this work with local coding agents and MCP tools?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, if the agent's model calls route through a gateway you control. 21pins is a local-first Go CLI and loopback gateway at 127.0.0.1:8787 that issues scoped per-app bearer tokens and enforces Identity, Delegation, Scope, Data boundaries, Budget, Vendor, and Approval threshold pins. It does not turn consumer subscriptions like Claude Code or Codex CLI into API credentials."}}]}</script>
+  <script defer src="https://owlee.flowstate.market/data.js" data-site="pub_W08UMyJA8xu02M3K5mJo" data-exclude-search="true" data-exclude-hash="true"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: oklch(97.5% 0.012 72);
+      --bg-subtle: oklch(94% 0.018 72);
+      --ink: oklch(18% 0.02 65);
+      --ink-muted: oklch(42% 0.02 65);
+      --accent: oklch(46% 0.14 38);
+      --border: oklch(86% 0.018 72);
+      --card: oklch(99% 0.008 72);
+      --code-bg: oklch(17% 0.015 65);
+      --code-ink: oklch(93% 0.012 72);
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+      line-height: 1.65;
+      overflow-x: clip;
+    }
+    a { color: inherit; }
+    nav {
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .nav-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.25rem;
+      letter-spacing: -0.03em;
+      text-decoration: none;
+    }
+    .logo-num { color: var(--accent); }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+    }
+    .nav-links a { text-decoration: none; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-cta {
+      background: var(--ink);
+      color: var(--bg) !important;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-weight: 500;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 48px 20px 80px; }
+    .article-wrap { max-width: 800px; margin: 0 auto; padding: 44px 20px 80px; }
+    .eyebrow {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(2rem, 5vw, 3.25rem);
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      margin-bottom: 18px;
+    }
+    h2 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      line-height: 1.18;
+      margin-bottom: 14px;
+    }
+    .lede { font-size: 1.08rem; color: var(--ink-muted); max-width: 64ch; margin-bottom: 24px; }
+    .grid {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      margin-top: 32px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .card h3 {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.2rem;
+      line-height: 1.22;
+      margin-bottom: 8px;
+    }
+    .card h3 a { text-decoration: none; }
+    .card h3 a:hover { color: var(--accent); }
+    .card p { font-size: 0.94rem; color: var(--ink-muted); }
+    .read-link { color: var(--accent); font-weight: 600; text-decoration: none; font-size: 0.9rem; }
+    .takeaways {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin: 28px 0 36px;
+    }
+    .takeaways ul { padding-left: 20px; display: grid; gap: 8px; font-size: 0.96rem; }
+    .section-block { border-top: 1px solid var(--border); padding: 28px 0; }
+    .section-block p { margin-bottom: 14px; color: var(--ink); }
+    .checklist {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px 16px 34px;
+      display: grid;
+      gap: 8px;
+      font-size: 0.95rem;
+      margin-top: 12px;
+    }
+    .code-box {
+      background: var(--code-bg);
+      color: var(--code-ink);
+      border-radius: 12px;
+      padding: 20px;
+      margin: 28px 0;
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      color: oklch(78% 0.02 72);
+    }
+    .copy-btn {
+      background: oklch(28% 0.02 65);
+      color: var(--code-ink);
+      border: 1px solid oklch(40% 0.02 65);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    pre {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.84rem;
+      line-height: 1.6;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    details { border-top: 1px solid var(--border); padding: 16px 0; }
+    details:last-of-type { border-bottom: 1px solid var(--border); }
+    summary { cursor: pointer; font-weight: 600; }
+    details p { margin-top: 10px; color: var(--ink-muted); font-size: 0.95rem; }
+    .cta-box {
+      background: var(--ink);
+      color: var(--bg);
+      border-radius: 16px;
+      padding: 32px;
+      margin-top: 40px;
+    }
+    .cta-box p { color: oklch(84% 0.015 72); margin-bottom: 20px; max-width: 58ch; }
+    .btn-light {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 600;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 0.94rem;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 20px 44px;
+      color: var(--ink-muted);
+      font-size: 0.88rem;
+    }
+    .footer-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }
+    .footer-links a { text-decoration: none; }
+    </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-inner">
+      <a href="/" class="logo"><span class="logo-num">21</span>pins</a>
+      <div class="nav-links">
+        <a href="/guides">All Guides</a>
+        <a href="/#pins">7 pins</a>
+        <a href="/#quickstart" class="nav-cta">Install CLI →</a>
+      </div>
+    </div>
+  </nav>
+  <article class="article-wrap">
+    <div class="eyebrow"><a href="/guides" style="text-decoration:none;color:var(--accent);">← Guides</a> · Agent Guardrails · 6 min read</div>
+    <h1>Human-in-the-Loop Approval Thresholds for AI Tool Calls</h1>
+    <p class="lede">An agent with no approval tiers is either too slow or too trusting. The fix is a tiered approval policy: classify tools by blast radius, set hard limits on cost, data leaving the boundary, and target environment, then tune the numbers from a ledger of real decisions.</p>
+
+    <aside class="takeaways">
+      <div class="eyebrow">Key takeaways</div>
+      <ul><li>An approval prompt on every file read trains approvers to click yes; reserve human approval for irreversible or externally visible calls.</li><li>A threshold should combine a tool class with numeric limits on cost, data leaving the boundary, and target environment, not just a dollar cap.</li><li>An approval request that hides the exact command, the requesting identity, or the estimated cost gets rubber-stamped.</li><li>Review the ledger weekly and move tools between tiers based on how often an approval was actually a decision.</li></ul>
+    </aside>
+
+    <section class="section-block">
+                  <div class="eyebrow">01</div>
+                  <h2>Classify tool calls by blast radius before you pick a number</h2>
+                  <p>An approval threshold is only as good as the classification underneath it. List every tool your agent can reach and sort each one into three buckets. Read-only: search, read file, fetch URL, with no side effect outside the process. Reversible write: create a branch, draft a pull request, run tests in a sandbox, where a tested undo exists. Irreversible or externally visible: deploy, delete, force push, send email, move money, rotate credentials, where the undo is an apology or a customer email.</p><p>A common failure: prompt on every file read, then wave through a production deploy because the approver already dismissed a wall of meaningless dialogs. If everything needs approval, nothing does. Put zero prompts on the read-only tier and a hard stop on the irreversible tier.</p><p>Write the classification into a file in the repo instead of leaving it in someone&#x27;s head. That file becomes the policy your gateway enforces, and it becomes a diff you review when an agent gains a new MCP server, a new shell tool, or a new provider key.</p>
+                  <ul class="checklist"><li>Tag every tool as read-only, reversible, or irreversible before setting any threshold.</li><li>Default unknown and newly added tools to the irreversible tier until someone classifies them.</li><li>Re-review the list whenever an agent gets new shell access or a new MCP server.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">02</div>
+                  <h2>Set three tiers: auto-approve, notify, and block-until-approved</h2>
+                  <p>Tier one is auto-approve: read-only calls below a per-call and per-hour cost cap run silently. Tier two is notify: reversible writes execute, but post one line naming the tool, the target, and the cost so a human can interject. Tier three is block-until-approved: irreversible calls, anything above the budget cap, anything that sends data outside your boundary, and anything touching production wait for a named person.</p><p>The threshold is the line between tiers, and it should be multi-dimensional rather than a single number. A $0.40 model call that reads a public doc is fine unattended. A $0.40 call that pastes a customer record into a third-party vendor is not. Cost alone is a weak trigger; pair it with data boundaries, vendor identity, and target environment.</p><p>The seven control pins split that decision: Identity says who is asking, Delegation says on whose behalf, Scope limits which endpoints the app token can reach, Data boundaries and Vendor decide what may leave, Budget caps spend, and Approval threshold decides when execution pauses. Enforcing that at a gateway rather than inside each agent means a new agent inherits the policy instead of reimplementing it badly.</p>
+                  <ul class="checklist"><li>Auto-approve: read-only tools under a per-call and per-hour cost cap.</li><li>Notify: reversible writes, with the tool, target, and cost in the message.</li><li>Block: irreversible tools, over-budget calls, cross-boundary data, and anything targeting production.</li><li>On timeout, block. Never auto-approve because the approver was asleep.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">03</div>
+                  <h2>Make the approval request decidable in ten seconds</h2>
+                  <p>An approver who has to open a second terminal to understand the request will approve it. The request itself must carry the decision: the exact command or payload diff, the identity and app token behind it, the environment, the estimated cost, and which vendor or endpoint receives the data. Show the raw call, not a paraphrase written by the same model that wants to run it.</p><p>Keep the approval surface to one message with one yes or no and a short reason field for rejections. Return a rejection to the agent as a structured error so it can revise instead of retrying the same call. Record the approver&#x27;s name, the timestamp, and the hash of the request they saw.</p><p>If your gateway holds the provider keys, the approval check belongs there too, in front of the outbound POST /v1/chat/completions or provider passthrough request. A loopback gateway at 127.0.0.1:8787 keeps that check on the same machine as the agent: no cloud round trip for the decision, and the agent cannot route around it by pointing at a base URL the gateway does not control.</p>
+                  <ul class="checklist"><li>Include the literal command, target environment, requester identity, and estimated cost in every request.</li><li>Show which vendor or endpoint receives the data when the call crosses a boundary.</li><li>Record approver name, timestamp, and the hash of what they approved.</li><li>Return rejections as structured errors with the reason, so the agent can revise.</li></ul>
+                </section><section class="section-block">
+                  <div class="eyebrow">04</div>
+                  <h2>Tune thresholds from the ledger, not from memory</h2>
+                  <p>Thresholds decay. A cap set when the agent was new is either too tight six weeks later or too loose after a refactor. Read your own decision log instead of guessing: approvals per day, rejection count, time-to-approve, and which tools generate the most prompts with the least disagreement.</p><p>One working rule: a tool approved more than roughly 95 percent of the time across a few dozen calls is a candidate to move down a tier, with its cost cap tightened to compensate. A tool rejected repeatedly needs a narrower scope or a better prompt, not a lower threshold. Slow approvals on the irreversible tier are expected; slow approvals on the notify tier mean the notifications are too noisy.</p><p>21pins gives you that log on loopback: usage at GET /v1/usage, a browser view at GET /ui, and signed local execution receipts. Provider keys live once in ~/.config/21pins/state.json with mode 0600 instead of scattered across .env files, and scoped per-app bearer tokens keep one noisy agent from inheriting another&#x27;s authority.</p>
+                  <ul class="checklist"><li>Review approval volume, rejection rate, and time-to-approve weekly.</li><li>Demote tools approved more than ~95 percent of the time, and tighten their cost cap when you do.</li><li>Treat repeated rejections as a scope or prompt problem, not a threshold problem.</li><li>Keep signed receipts for anything that touched production or customer data.</li></ul>
+                </section>
+    <section class="code-box">
+              <div class="code-head">
+                <span>Copy-ready CLI / policy snippet</span>
+                <button class="copy-btn" type="button" onclick="copySnippet(this)">copy</button>
+              </div>
+              <pre id="snippet">approval_policy: default_deny
+tiers:
+  auto_approve:
+    tools: [read_file, search_docs, fetch_url]
+    limits: {cost_usd_per_call: 0.05, cost_usd_per_hour: 1.00}
+  notify:
+    tools: [create_branch, draft_pr, run_tests]
+    limits: {cost_usd_per_call: 0.50}
+  require_human:
+    tools: [deploy, delete, force_push, send_email, spend, rotate_credentials]
+    approver: named_human
+escalate_if_any:
+  - cost_usd_gt: 2.00
+  - leaves_data_boundary: true
+  - env: production
+  - tool_unclassified: true
+on_timeout: block
+on_reject: structured_error_with_reason
+request_must_show: [exact_command, requester_identity, app_token_id, target_env, est_cost_usd, vendor_endpoint]
+record_on_decision: [approver, timestamp, request_hash]</pre>
+            </section>
+
+    <section class="section-block">
+      <div class="eyebrow">Frequently asked questions</div>
+      <details><summary>What is a human-in-the-loop approval threshold?</summary><p>It is the rule that decides when an agent&#x27;s tool call pauses for a person instead of executing. Good thresholds combine a tool class (read-only, reversible, irreversible) with limits on cost, data leaving your boundary, and target environment.</p></details><details><summary>Should the approval check live in the agent or in the gateway?</summary><p>In the gateway, in front of the outbound request. Agents are easy to replace and easy to misconfigure; one shared gateway applies the same policy to all of them, and an agent cannot bypass it by pointing at a different base URL.</p></details><details><summary>Does this work with local coding agents and MCP tools?</summary><p>Yes, if the agent&#x27;s model calls route through a gateway you control. 21pins is a local-first Go CLI and loopback gateway at 127.0.0.1:8787 that issues scoped per-app bearer tokens and enforces Identity, Delegation, Scope, Data boundaries, Budget, Vendor, and Approval threshold pins. It does not turn consumer subscriptions like Claude Code or Codex CLI into API credentials.</p></details>
+    </section>
+
+    <section class="cta-box">
+      <div class="eyebrow" style="color:oklch(75% 0.12 50);">Local-first control</div>
+      <h2>Enforce your approval policy at the gateway</h2>
+      <p>Install the 21pins CLI, store provider keys once in ~/.config/21pins/state.json, and issue a scoped bearer token per app. Then set your approval tiers in one policy and review decisions in the loopback ledger at GET /ui or GET /v1/usage instead of grepping agent logs.</p>
+      <a class="btn-light" href="/#quickstart">Install 21pins CLI →</a>
+    </section>
+
+    <section style="margin-top:48px;">
+      <div class="eyebrow">More 21pins guides</div>
+      <div class="grid"><article class="card">
+              <div>
+                <div class="eyebrow">Local LLM Gateway</div>
+                <h3><a href="/guides/openai-anthropic-local-gateway">Route OpenAI and Anthropic Keys Through One Local Gateway</a></h3>
+              </div>
+              <a class="read-link" href="/guides/openai-anthropic-local-gateway">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Agent Guardrails</div>
+                <h3><a href="/guides/seven-pin-ai-agent-policy">7-Pin Guardrails for Coding Agents: A Practical Policy Guide</a></h3>
+              </div>
+              <a class="read-link" href="/guides/seven-pin-ai-agent-policy">Read guide →</a>
+            </article><article class="card">
+              <div>
+                <div class="eyebrow">Cost Control</div>
+                <h3><a href="/guides/openrouter-cost-caps-and-receipts">Hard Spend Caps and Execution Receipts for OpenRouter</a></h3>
+              </div>
+              <a class="read-link" href="/guides/openrouter-cost-caps-and-receipts">Read guide →</a>
+            </article></div>
+    </section>
+  </article>
+  <footer>
+    <div class="footer-inner">
+      <div><strong>21pins</strong> · Local-first key custody &amp; routing for AI builders</div>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/guides">Guides</a>
+        <a href="https://github.com/automatethething/21pins">Repository</a>
+      </div>
+    </div>
+  </footer>
+  <script>
+    function copySnippet(btn) {
+      var el = document.getElementById('snippet');
+      if (!el) return;
+      navigator.clipboard.writeText(el.textContent || '').then(function() {
+        btn.textContent = 'copied!';
+        setTimeout(function() { btn.textContent = 'copy'; }, 1800);
+      });
+    }
+  </script>
+</body>
+</html>
